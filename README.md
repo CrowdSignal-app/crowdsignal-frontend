@@ -4,15 +4,14 @@ Next.js (App Router) + TypeScript + Tailwind frontend for **CrowdSignal**:
 pay for timely, evidence-backed local information, with rewards held and
 released through a Soroban escrow contract on **Stellar Testnet**.
 
-> **Status:** Milestone 5 frontend experience built (pending milestone gate approval).
-> The UI uses three strictly separated data origins, each visibly labelled:
-> **`LIVE SUPABASE`** (public `requests` rows read through Supabase RLS with the
-> anon key only), **`DEMO DATA`** (in-code fixtures with no invented chain fields),
-> and **`LOCAL BROWSER DRAFT`** (your own form drafts and preview selections saved
-> in this browser). Wallet connection (M6), live DB writes (M6/M8), private
-> evidence persistence (M8), escrow deployment/funding (M7), and on-chain payout
-> (M9) are **not** wired up yet — controls for those actions are disabled and
-> labelled with the milestone they arrive in.
+> **Status:** Milestone 6 wallet integration implemented (pending milestone gate approval; Milestone 5 approved).
+> Wallet connect/disconnect, Testnet enforcement, SEP-53 challenge verification,
+> short-lived wallet-auth Supabase JWT sessions (in-memory only), and RLS-scoped
+> wallet request/submission reads on `/dashboard` are live. Public UI still uses
+> three visibly labelled data origins: **`LIVE SUPABASE`**, **`DEMO DATA`**, and
+> **`LOCAL BROWSER DRAFT`**. Escrow deployment/funding (M7), live DB submission
+> writes and private evidence storage (M8), and on-chain payout/refund (M9) are
+> **not** wired up yet — those controls remain disabled and labelled.
 
 ## Prerequisites
 
@@ -21,29 +20,91 @@ released through a Soroban escrow contract on **Stellar Testnet**.
 - Local Supabase running from `../crowdsignal-backend` (for `LIVE SUPABASE` rows;
   the app still renders `DEMO DATA` and `LOCAL BROWSER DRAFT` if Supabase is
   unreachable or unconfigured)
-- A Stellar Testnet wallet (Freighter) for later milestones
+- [Freighter](https://www.freighter.app/) (rebranding to Varial by Stellar
+  Development Foundation) Chrome extension for real wallet connection, switched
+  to **Testnet**
 
 ## Setup
 
 ```bash
 npm install
-cp .env.example .env.local   # fill in local public values; .env.local is gitignored
+cp .env.example .env.local   # fill in values below; .env.local is gitignored (chmod 600)
+cd ../crowdsignal-backend && supabase status -o env   # source of local API URL, keys, JWT_SECRET
 ```
 
-Only browser-safe public variables belong in `.env.local`:
+Environment variables:
 
-| Variable                         | Purpose                                                                                    |
-| -------------------------------- | ------------------------------------------------------------------------------------------ |
-| `NEXT_PUBLIC_SUPABASE_URL`       | Local Supabase API URL (`http://127.0.0.1:54421` by default in `crowdsignal-backend`)      |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY`  | Public anon key — used for RLS-protected public reads; never put the service-role key here |
-| `NEXT_PUBLIC_STELLAR_NETWORK`    | `TESTNET`                                                                                  |
-| `NEXT_PUBLIC_SOROBAN_RPC_URL`    | Testnet Soroban RPC URL                                                                    |
-| `NEXT_PUBLIC_HORIZON_URL`        | Testnet Horizon URL                                                                        |
-| `NEXT_PUBLIC_ESCROW_CONTRACT_ID` | Leave blank until Milestone 7 deployment                                                   |
-| `NEXT_PUBLIC_NATIVE_XLM_SAC`     | Native XLM Stellar Asset Contract ID on Testnet                                            |
+| Variable                         | Exposure     | Purpose                                                                                                            |
+| -------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------ |
+| `NEXT_PUBLIC_SUPABASE_URL`       | Browser-safe | Local Supabase API URL (`http://127.0.0.1:54421` in `crowdsignal-backend`)                                         |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY`  | Browser-safe | Public anon key — used for public RLS reads; never put the service-role key here                                   |
+| `NEXT_PUBLIC_STELLAR_NETWORK`    | Browser-safe | `TESTNET`                                                                                                          |
+| `NEXT_PUBLIC_SOROBAN_RPC_URL`    | Browser-safe | Testnet Soroban RPC URL                                                                                            |
+| `NEXT_PUBLIC_HORIZON_URL`        | Browser-safe | Testnet Horizon URL                                                                                                |
+| `NEXT_PUBLIC_ESCROW_CONTRACT_ID` | Browser-safe | Leave blank until Milestone 7 deployment                                                                           |
+| `NEXT_PUBLIC_NATIVE_XLM_SAC`     | Browser-safe | Native XLM Stellar Asset Contract ID on Testnet                                                                    |
+| `SUPABASE_URL`                   | **Server**   | Supabase URL for server-only admin client (defaults to `NEXT_PUBLIC_SUPABASE_URL` if omitted)                      |
+| `SUPABASE_SERVICE_ROLE_KEY`      | **Server**   | Inserts/consumes `wallet_auth_challenges` (RLS grants this table **only** to `service_role`)                       |
+| `SUPABASE_JWT_SECRET`            | **Server**   | Local Supabase `JWT_SECRET` — signs 15-minute HS256 wallet JWTs that PostgREST `current_wallet_address()` verifies |
 
-`SUPABASE_SERVICE_ROLE_KEY` belongs **only** in `crowdsignal-backend` and must never
-be placed in this repository or prefixed with `NEXT_PUBLIC_`.
+Server-only keys are read exclusively inside `lib/wallet/server/*.ts` (all marked
+`import "server-only"`) by the Route Handlers `/api/auth/wallet/challenge` and
+`/api/auth/wallet/verify`. They are **never** prefixed with `NEXT_PUBLIC_`, never
+returned in API responses, and never bundled into client JS. Never commit `.env.local`.
+
+## Milestone 6 wallet auth & security model
+
+- **Wallet SDK:** `@stellar/varial-sdk` (`7.0.0`, exact pin) — Stellar Development
+  Foundation's official successor to `@stellar/freighter-api` (`6.x` logs a
+  deprecation warning). The extension store listing and wallet package are moving
+  from "Freighter" to "Varial"; `@stellar/varial-sdk` speaks the same
+  `FREIGHTER_EXTERNAL_MSG_*` `window.postMessage` bridge, so it works with **both**
+  Freighter and Varial-branded extensions. It is loaded lazily on the client and
+  the UI truthfully reports `Freighter not detected` with install/docs links when
+  the extension is absent — no mock wallet exists in app code.
+- **Off-chain challenge signature (0 XLM, no tx broadcast):**
+  1. `POST /api/auth/wallet/challenge` `{ wallet_address }` validates a checksummed
+     `G…` key, derives the domain from the request `Host` header (never from the
+     body), and stores a single-use nonce in `wallet_auth_challenges` (5-minute TTL).
+  2. Freighter signs the SEP-53 message:
+     `CrowdSignal wallet ownership challenge` / `Domain:` / `Wallet:` / `Nonce:` /
+     `Expires at:` (identical 5-line format to `crowdsignal-backend` M4).
+  3. `POST /api/auth/wallet/verify` checks `network_passphrase` is Testnet **before**
+     any DB lookup (`403 wrong_network` without consuming the nonce), checks
+     domain/wallet/expiry/signature (401 on failure, challenge **not** consumed so
+     an attacker cannot burn another user's nonce or a user can retry), then
+     **atomically consumes** the nonce via `UPDATE … WHERE consumed_at IS NULL`
+     (concurrent replays lose the race with `409 challenge_already_used`) and signs
+     an HS256 JWT (`iss: crowdsignal-wallet-auth`, `aud: authenticated`,
+     `role: authenticated`, `sub = wallet_address = wallet_address claim`, 15-min TTL).
+- **RLS sessions:** the JWT is kept **in memory in React state only** (never
+  localStorage/sessionStorage), verified client-side via
+  `rpc("current_wallet_address")` before acceptance, and attached to a dedicated
+  Supabase client (`Authorization: Bearer <jwt>`). PostgREST then resolves
+  `current_wallet_address()` to that wallet, so RLS returns only public rows plus
+  that wallet's own `DRAFT` `requests` (`fetchWalletRequests`) and visible
+  `submissions` (`fetchWalletSubmissions`). Wallet requests/submissions panels on
+  `/dashboard` mount keyed by the JWT and show `LIVE SUPABASE` data only while the
+  session is `verified` on Testnet for the matching wallet address.
+- **Session invalidation & edge cases:**
+  - Account switch or network change away from Testnet (`WatchWalletChanges` poll
+    every 2s, window focus, visibilitychange, manual re-check) immediately drops
+    the token from memory and surfaces a clear notice / Mainnet warning banner.
+  - Declining signature in Freighter (`user_rejected`) leaves the wallet
+    **connected** with no session token, a non-alarmist cancellation notice, and a
+    working **Verify wallet** button for retry.
+  - Non-interactive SDK calls have a 6s guard (the SDK itself times out
+    `isConnected`/`getAddress` after 2s when no extension responds); interactive
+    signing prompts have a 5-minute guard.
+  - `Disconnect` always clears local state immediately. Modern extension versions
+    honour `DISCONNECT` to remove this dApp's origin from allowed sites; legacy
+    Freighter ignores `DISCONNECT` (SDK 2s timeout). The UI distinguishes both:
+    when not confirmed by the extension it states that local session state was
+    cleared and shows how to disconnect site access in the extension's settings.
+  - `signTransaction` is implemented for M7 readiness (re-checks live network
+    passphrase is Testnet and active account matches before calling Freighter;
+    returns signed XDR only — **never** broadcasts). UI buttons for funding/payout
+    stay disabled until M7/M9.
 
 ## Commands
 
@@ -111,20 +172,43 @@ document and RSC requests, while keeping the browser URL unchanged:
 - Pages also call `notFound()` as defence in depth; `app/not-found.tsx` renders
   `<h1>Page not found</h1>`.
 
-## Milestone 5 routes for manual testing
+## Manual testing checklist (M5 + M6)
 
-| Route                                      | What to check                                                                                                                                                                                                                              |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `/`                                        | Landing page, how-it-works, live or demo preview cards, links to feed/create; wallet button disabled.                                                                                                                                      |
-| `/requests`                                | Separate `Live Supabase` and `DEMO DATA` sections, source/status/category/reward/search filters, sort, empty state, clear filters, browser "Refresh live rows" button, filter persistence across reload.                                   |
-| `/requests/[id]`                           | Demo IDs show `DEMO DATA` and local draft card; live UUIDs show `LIVE SUPABASE` with real DB fields and honest private-evidence RLS note.                                                                                                  |
-| `/requests/new`                            | HTTP 200, create form validation (XLM stroops, 30-day expiry, lat/lng pairing, optional geolocation), `LOCAL BROWSER DRAFT` autosave + Discard, review preview, disabled fund step.                                                        |
-| `/requests/[id]/submit`                    | Demo IDs only (others 404). Text-only allowed, optional file checked by MIME/extension/size/signature, IndexedDB photo persistence across reload, optional geolocation with Remove location, local draft autosave/discard, review preview. |
-| `/requests/[id]/review`                    | Demo IDs only (others 404). Evidence review list, persisted radio selection, payout confirmation preview with disabled on-chain button.                                                                                                    |
-| `/dashboard`                               | `sessionStorage`-persisted tabs, `LocalDraftsPanel` listing and resuming/discarding browser drafts, demo request/contribution panels, honest unconnected-wallet copy.                                                                      |
-| `/receipts/[id]`                           | Demo IDs only. Receipt preview marked `DEMO DATA` non-final, copy button, disabled refund action.                                                                                                                                          |
-| Non-existent path (e.g. `/nope`)           | Returns HTTP 404 with `not-found.tsx` UI.                                                                                                                                                                                                  |
-| Unknown dynamic ID (e.g. `/requests/nope`) | Returns HTTP **404** with `<h1>Page not found</h1>` in SSR HTML (and `404` on RSC requests) via `proxy.ts` + `notFound()` defence in depth. Nonexistent or non-public UUIDs also return HTTP 404.                                          |
+### M6 wallet checks (requires Freighter/Varial extension on Stellar Testnet)
+
+1. Without extension installed (or in a profile without it): header shows
+   `Freighter not detected` + `Install Freighter` external link — never a fake address.
+2. Connect on Testnet → approval popup in extension → header shows `Testnet`,
+   shortened `G…` address with copy button, and automatically requests a challenge
+   signature (or click `Verify wallet`). After signing, `Signed in` badge appears.
+3. Open `/dashboard` → `Wallet session` card shows active key, Testnet, session
+   expiry (UTC), and your Supabase requests/submissions via RLS (`DRAFT` rows you
+   own appear here, never on the public `/requests` feed for anon).
+4. Cancel a signature popup during verify → wallet stays connected, no `Signed in`
+   badge, cancellation notice with a working `Verify wallet` button; retry succeeds.
+5. Switch wallet network to Mainnet/Public in the extension → Mainnet warning banner
+   appears, `Signed in` badge disappears, `Verify wallet` and signing are blocked.
+   Switch back to Testnet → banner clears; click `Verify wallet` to start a new session.
+6. Switch accounts in the extension → wallet address updates and old session is
+   dropped immediately (no cross-wallet cached rows).
+7. Click `Disconnect` → local session cleared immediately and notice explains
+   whether the extension confirmed site-level disconnect. Two-wallet isolation:
+   wallet B never sees wallet A's private `DRAFT` rows (verified via RLS).
+
+### All routes
+
+| Route                                      | What to check                                                                                                                                                                                                                               |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/`                                        | Landing page, how-it-works, live or demo preview cards, links to feed/create; wallet connect controls in header.                                                                                                                            |
+| `/requests`                                | Separate `Live Supabase` and `DEMO DATA` sections, source/status/category/reward/search filters, sort, empty state, clear filters, browser "Refresh live rows" button, filter persistence across reload.                                    |
+| `/requests/[id]`                           | Demo IDs show `DEMO DATA` and local draft card; live UUIDs show `LIVE SUPABASE` with real DB fields and honest private-evidence RLS note.                                                                                                   |
+| `/requests/new`                            | HTTP 200, create form validation (XLM stroops, 30-day expiry, lat/lng pairing, optional geolocation), `LOCAL BROWSER DRAFT` autosave + Discard, review preview, disabled fund step.                                                         |
+| `/requests/[id]/submit`                    | Demo IDs only (others 404). Text-only allowed, optional file checked by MIME/extension/size/signature, IndexedDB photo persistence across reload, optional geolocation with Remove location, local draft autosave/discard, review preview.  |
+| `/requests/[id]/review`                    | Demo IDs only (others 404). Evidence review list, persisted radio selection, payout confirmation preview with disabled on-chain button.                                                                                                     |
+| `/dashboard`                               | Wallet session card (connect, public key + copy, network, verify/disconnect, expiry), `WalletRequestsPanel` / `WalletSubmissionsPanel` reading wallet's own RLS rows when verified, `sessionStorage` tabs, `LocalDraftsPanel`, demo panels. |
+| `/receipts/[id]`                           | Demo IDs only. Receipt preview marked `DEMO DATA` non-final, copy button, disabled refund action.                                                                                                                                           |
+| Non-existent path (e.g. `/nope`)           | Returns HTTP 404 with `not-found.tsx` UI.                                                                                                                                                                                                   |
+| Unknown dynamic ID (e.g. `/requests/nope`) | Returns HTTP **404** with `<h1>Page not found</h1>` in SSR HTML (and `404` on RSC requests) via `proxy.ts` + `notFound()` defence in depth. Nonexistent or non-public UUIDs also return HTTP 404.                                           |
 
 Notes:
 

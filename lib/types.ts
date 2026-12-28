@@ -100,6 +100,32 @@ export interface LiveRequest {
   refund_tx_hash: string | null;
 }
 
+export type SubmissionStatus =
+  "SUBMITTED" | "SELECTED" | "NOT_SELECTED" | "PAID";
+
+export const SUBMISSION_STATUSES: readonly SubmissionStatus[] = [
+  "SUBMITTED",
+  "SELECTED",
+  "NOT_SELECTED",
+  "PAID",
+];
+
+export interface LiveSubmission {
+  source: "live";
+  id: string;
+  request_id: string;
+  contributor_wallet: string;
+  answer: string;
+  explanation: string;
+  additional_note: string | null;
+  location_shared: boolean;
+  latitude: number | null;
+  longitude: number | null;
+  client_captured_at: string | null;
+  submitted_at: string;
+  status: SubmissionStatus;
+}
+
 export type RequestSummary = DemoRequest | LiveRequest;
 
 export function isLiveRequest(request: RequestSummary): request is LiveRequest {

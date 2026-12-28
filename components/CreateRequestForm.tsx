@@ -220,17 +220,18 @@ export function CreateRequestForm() {
             Next step (not yet enabled)
           </p>
           <p className="mt-1">
-            Wallet connection arrives in Milestone 6, and Soroban escrow funding
-            arrives in Milestone 7. A draft of these form fields is stored only
-            in this browser (LOCAL BROWSER DRAFT); no row was written to
-            Supabase and no transaction was created on-chain.
+            Wallet connection and challenge verification are live in the site
+            header (Milestone 6). Persisting request records and funding Soroban
+            escrow on-chain arrive in Milestone 7. A draft of these form fields
+            is stored only in this browser (LOCAL BROWSER DRAFT); no row was
+            written to Supabase and no transaction was created on-chain.
           </p>
           <button
             type="button"
             disabled
             className="bg-accent mt-3 rounded-md px-4 py-2 text-sm font-semibold text-white opacity-60"
           >
-            Connect wallet &amp; fund escrow (not yet available)
+            Fund escrow on-chain (arrives in Milestone 7)
           </button>
         </div>
         <div className="flex flex-wrap gap-3">

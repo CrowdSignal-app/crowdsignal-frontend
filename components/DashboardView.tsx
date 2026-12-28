@@ -9,7 +9,11 @@ import {
 import { LocalDraftsPanel } from "@/components/LocalDraftsPanel";
 import { RequestCard } from "@/components/RequestCard";
 import { SourceBadge } from "@/components/SourceBadge";
-import { EmptyState } from "@/components/StatePanels";
+import {
+  WalletRequestsPanel,
+  WalletSessionPanel,
+  WalletSubmissionsPanel,
+} from "@/components/WalletDashboardPanel";
 import { DASHBOARD_TAB_KEY } from "@/lib/local-drafts";
 import { formatDateTime, formatXlm, shortenAddress } from "@/lib/format";
 import type { DemoRequest, DemoSubmission } from "@/lib/types";
@@ -45,13 +49,15 @@ export function DashboardView({
         <div>
           <h1 className="text-foreground text-2xl font-bold">Dashboard</h1>
           <p className="text-muted mt-1 text-sm">
-            Local browser drafts below survive refreshes on this device.
-            Wallet-owned requests and submissions from Supabase require
-            Milestone 6 sign-in.
+            Local browser drafts survive refreshes on this device. Connect and
+            verify a Freighter wallet on Stellar Testnet to read your own
+            wallet-scoped Supabase rows through RLS.
           </p>
         </div>
         <SourceBadge kind="local" />
       </div>
+
+      <WalletSessionPanel />
 
       <LocalDraftsPanel requestTitles={demoRequestTitles} />
 
@@ -91,14 +97,7 @@ export function DashboardView({
           aria-labelledby="tab-requests"
           className="space-y-4"
         >
-          <EmptyState
-            title="No connected wallet"
-            description="Connect a Stellar Testnet wallet to see your own requests stored in Supabase. Wallet integration arrives in Milestone 6."
-            action={{
-              href: "/requests/new",
-              label: "Preview create request form",
-            }}
-          />
+          <WalletRequestsPanel />
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-muted text-sm font-semibold">
@@ -120,11 +119,7 @@ export function DashboardView({
           aria-labelledby="tab-submissions"
           className="space-y-4"
         >
-          <EmptyState
-            title="No connected wallet"
-            description="Connect a wallet to see evidence you have submitted to Supabase. Wallet integration arrives in Milestone 6 and evidence persistence in Milestone 8."
-            action={{ href: "/requests", label: "Browse open requests" }}
-          />
+          <WalletSubmissionsPanel />
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-muted text-sm font-semibold">

@@ -14,8 +14,12 @@ Stellar Testnet.
 
 - Never fake a wallet connection, transaction, hash, contract ID, or payment.
 - Never collect or store a wallet secret seed.
-- Never expose the Supabase service-role key in browser code (`NEXT_PUBLIC_`).
-  Frontend uses `NEXT_PUBLIC_SUPABASE_ANON_KEY` only.
+- Never expose the Supabase service-role key or JWT secret in browser code
+  (`NEXT_PUBLIC_`). Browser Supabase calls use `NEXT_PUBLIC_SUPABASE_ANON_KEY` or a
+  wallet session JWT obtained via `/api/auth/wallet/verify` (never service_role).
+  `SUPABASE_SERVICE_ROLE_KEY` and `SUPABASE_JWT_SECRET` are allowed in server-only
+  `.env.local` (never committed, never `NEXT_PUBLIC_`) and may only be read inside
+  `lib/wallet/server/*.ts` (`import "server-only"`).
 - Never put full text, photos, exact contributor coordinates, or personal
   information on-chain.
 - Always distinguish and label the three data origins:
@@ -42,7 +46,10 @@ npm run format:check # prettier --check
 
 ## Environment
 
-Copy `.env.example` to `.env.local` and fill in local public values.
+Copy `.env.example` to `.env.local` and fill in public values plus the three
+server-only wallet-auth values (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`,
+`SUPABASE_JWT_SECRET` — obtain local values via
+`cd ../crowdsignal-backend && supabase status -o env` without printing them).
 `NEXT_PUBLIC_ESCROW_CONTRACT_ID` stays blank until Milestone 7.
 Never commit `.env.local` or any secret.
 
@@ -53,29 +60,58 @@ Never commit `.env.local` or any secret.
   checks public existence for live UUID detail URLs, rewrites invalid/missing
   IDs to an unmapped path (`/__crowdsignal-404`) with `{ status: 404 }` so both
   HTML and RSC get real HTTP 404 and `not-found.tsx`.
-- `app/` — App Router pages, loading/error/not-found boundaries.
+- `app/` — App Router pages, loading/error/not-found boundaries, and
+  `app/api/auth/wallet/{challenge,verify}/route.ts` (`POST` only — never export
+  `dynamic`/`runtime`/`revalidate` under `cacheComponents: true`).
 - `components/` — client and presentational components/forms, `SourceBadge`,
-  `LocalRequestDraftCard`, `LocalDraftsPanel`.
+  `LocalRequestDraftCard`, `LocalDraftsPanel`, `WalletProvider` (`useWallet`),
+  `WalletControls`, `WalletBanner`, `WalletDashboardPanel`.
 - `lib/` — `format.ts` (integer stroops), `metadata.ts` (canonical hash),
   `validation.ts` (client validation), `ids.ts` (demo IDs, UUID regex),
   `types.ts`, `demo-data.ts` (request-time `now`-relative `DEMO DATA` fixtures),
-  `supabase.ts` (public anon Supabase client + row mapping — browser-safe, must
-  **not** import `next/server`), `server-requests.ts` (server-only `connection()`
-  loaders and `now` computation), `local-drafts.ts` (pure draft serialization/
-  parsing + safe localStorage/IndexedDB helpers).
+  `supabase.ts` (browser-safe Supabase client + row mapping + wallet-JWT client/
+  queries — must **not** import `next/server` or `jsonwebtoken`),
+  `server-requests.ts` (server-only `connection()` loaders and `now` computation),
+  `local-drafts.ts` (pure draft serialization/parsing + safe storage helpers),
+  `wallet/` (`constants.ts`, `errors.ts`, `types.ts`, `state.ts` pure reducer,
+  `freighter.ts` lazy `@stellar/varial-sdk` adapter, `flows.ts` pure challenge/
+  verify/sign orchestrators, `helpers.ts`; `wallet/server/` contains `server-only`
+  Supabase service-role admin client, challenge verify, HS256 JWT sign/verify).
 - `hooks/use-storage-value.ts` — `useSyncExternalStore` storage subscription
   (`useStorageValue`, `writeStorageAndNotify`, `removeStorageAndNotify`).
 - `tests/` — Vitest unit tests (`frontend.test.ts`, `proxy.test.ts`,
-  `sanity.test.ts`; `TZ=UTC` set in `vitest.config.mts`).
+  `sanity.test.ts`, `wallet-*.test.ts`; `TZ=UTC` and `server-only` stub alias in
+  `vitest.config.mts`, stub lives in `tests/stubs/server-only.ts`).
 
 ## Milestone status
 
-- Milestone 2 baseline: `59cdf28`.
-- Milestone 5 (frontend experience): implemented, pending gate approval. Includes
-  public read-only `LIVE SUPABASE` integration and local draft persistence. Not in
-  M5 scope: Freighter wallet connection / wallet-auth sessions (M6), live DB
-  writes & private evidence persistence (M8, wallet-authenticated per RLS),
-  escrow deployment & funding (M7), on-chain payout (M9).
+- Milestone 5 (frontend experience): **APPROVED**.
+- Milestone 6 (wallet integration): implemented, pending gate approval.
+  - SDK: `@stellar/varial-sdk@7.0.0` (exact pin) — official SDF package formerly
+    named `@stellar/freighter-api` (6.x is deprecated and logs a warning on import).
+    Uses the same `FREIGHTER_EXTERNAL_MSG_*` `postMessage` protocol, so it works
+    with both Freighter and Varial-branded extensions. Loaded lazily on client
+    (`import("@stellar/varial-sdk")` inside `freighter.ts`) — never mocked in app code.
+  - Session model: off-chain SEP-53 signed challenge (5-line format identical to
+    `crowdsignal-backend/src/wallet-session.ts`), domain from server `Host` header,
+    5-min nonce TTL stored in `wallet_auth_challenges` (service-role-only table),
+    wrong-network check (`403`) before DB lookup, failed sig/domain/expiry checks
+    do **not** consume the nonce (anti-griefing + user retry), atomic consume
+    (`UPDATE … WHERE consumed_at IS NULL` checked row count → `409` on replay/race),
+    HS256 JWT (`aud: authenticated`, `role: authenticated`, `sub = wallet_address`,
+    15-min TTL) kept **in memory only**.
+  - RLS: wallet JWT used with `global.headers.Authorization` in
+    `createWalletSupabaseClient`; `current_wallet_address()` unlocks wallet-owned
+    `DRAFT` `requests` and own/related `submissions` per RLS. Wallet list components
+    are keyed by `session.token` so token rotation remounts cleanly.
+  - Session clearing: token is immediately discarded on disconnect, account change,
+    non-Testnet network (checked by `networkPassphrase`, not Freighter's `network`
+    label — custom RPC names vary), and token expiry (`setTimeout` + `SYNC_WALLET`
+    checks). Signature cancellation leaves wallet `connected` with `session: none`.
+  - `signTransaction` exists in `WalletAdapter` for M7 (verifies live Testnet
+    passphrase + active address first, returns signed XDR, never broadcasts) but
+    no funding/payout UI buttons are enabled in M6. Not in M6 scope: live DB writes
+    (M7/M8), private evidence storage (M8), escrow deploy/funding (M7), payout/refund (M9).
 
 ## Conventions / gotchas
 

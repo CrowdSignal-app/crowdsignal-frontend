@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useState } from "react";
+import { WalletControls } from "./WalletControls";
 
 const NAV = [
   { href: "/requests", label: "Requests" },
@@ -84,18 +85,7 @@ export function SiteHeader() {
           </Suspense>
         </nav>
 
-        <button
-          type="button"
-          disabled
-          title="Freighter wallet connection arrives in Milestone 6"
-          aria-describedby="wallet-soon"
-          className="border-border bg-background text-muted rounded-md border px-3 py-1.5 text-xs font-medium opacity-70"
-        >
-          Connect wallet (not yet available)
-        </button>
-        <span id="wallet-soon" className="sr-only">
-          Wallet integration is not yet implemented (Milestone 6).
-        </span>
+        <WalletControls />
       </div>
     </header>
   );

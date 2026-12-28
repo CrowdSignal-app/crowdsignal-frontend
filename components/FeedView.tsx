@@ -237,7 +237,7 @@ export function FeedView({
                   }
                   description={
                     liveRequests.length === 0
-                      ? "Live database reads are working. On-chain request creation with a wallet arrives in Milestone 6 and escrow funding in Milestone 7; DRAFT rows and private evidence are never exposed publicly."
+                      ? "Live database reads are working. Wallet connection and verification are live in the header (Milestone 6); creating funded requests on-chain arrives in Milestone 7. DRAFT rows and private evidence are never exposed publicly."
                       : "Try a different search term, status, or source filter."
                   }
                 />

@@ -163,8 +163,8 @@ export function LocalDraftsPanel({
       <p className="text-muted mt-2 text-xs">
         These drafts come from this device&apos;s localStorage and IndexedDB so
         they survive refreshes. They are not uploaded to Supabase, not on
-        Stellar, and are not linked to a wallet. Supabase-stored requests and
-        evidence belonging to your wallet will appear here after Milestone 6.
+        Stellar, and are not linked to a wallet. Supabase rows readable by a
+        verified wallet appear separately in the wallet tabs on this dashboard.
       </p>
 
       {items.length === 0 ? (
@@ -198,7 +198,8 @@ export function LocalDraftsPanel({
                   </Link>
                 ) : (
                   <span className="text-muted font-normal">
-                    (Form preview for live DB requests arrives in M6/M8)
+                    (Live request detail and evidence flows arrive in Milestones
+                    7–8)
                   </span>
                 )}
                 <button

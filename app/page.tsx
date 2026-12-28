@@ -88,20 +88,20 @@ export default function LandingPage() {
           >
             Create a request
           </Link>
-          <button
-            type="button"
-            disabled
-            title="Freighter wallet connection arrives in Milestone 6"
-            className="border-border text-muted rounded-md border px-4 py-2.5 text-sm font-medium opacity-70"
+          <Link
+            href="/dashboard"
+            className="border-border text-foreground hover:bg-background rounded-md border px-4 py-2.5 text-sm font-medium"
           >
-            Connect wallet (not yet available)
-          </button>
+            Connect wallet
+          </Link>
         </div>
         <p className="text-muted mt-3 text-xs">
           Public Supabase rows are labelled LIVE SUPABASE, preview fixtures are
           labelled DEMO DATA, and your own form drafts on this device are
-          labelled LOCAL BROWSER DRAFT. No wallet is connected and no funds move
-          on-chain yet.
+          labelled LOCAL BROWSER DRAFT. Connect and verify a Stellar Testnet
+          wallet from the header to sign in. Request funding (Milestone 7) and
+          evidence submission (Milestone 8) are not enabled yet; no funds move
+          on-chain now.
         </p>
       </section>
 
