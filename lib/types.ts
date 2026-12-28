@@ -57,6 +57,55 @@ export interface DemoSubmission {
   status: "SUBMITTED" | "SELECTED" | "NOT_SELECTED" | "PAID";
 }
 
+export const REQUEST_STATUSES: readonly RequestStatus[] = [
+  "DRAFT",
+  "FUNDING_PENDING",
+  "OPEN",
+  "EXPIRED",
+  "PAYOUT_PENDING",
+  "PAID",
+  "REFUND_PENDING",
+  "REFUNDED",
+  "FUNDING_FAILED",
+  "PAYOUT_FAILED",
+  "REFUND_FAILED",
+  "RECONCILIATION_REQUIRED",
+];
+
+export const PUBLIC_REQUEST_STATUSES: readonly RequestStatus[] = [
+  "OPEN",
+  "EXPIRED",
+  "PAID",
+  "REFUNDED",
+];
+
+export interface LiveRequest {
+  source: "live";
+  id: string;
+  title: string;
+  question: string;
+  category: RequestCategory;
+  place_name: string;
+  location_description: string | null;
+  reward_stroops: number;
+  expires_at: string;
+  created_at: string;
+  status: RequestStatus;
+  requester_wallet: string;
+  chain_request_id: string | null;
+  metadata_hash: string;
+  contract_id: string | null;
+  funding_tx_hash: string | null;
+  payout_tx_hash: string | null;
+  refund_tx_hash: string | null;
+}
+
+export type RequestSummary = DemoRequest | LiveRequest;
+
+export function isLiveRequest(request: RequestSummary): request is LiveRequest {
+  return "source" in request && request.source === "live";
+}
+
 export const REQUEST_CATEGORY_LABELS: Record<RequestCategory, string> = {
   shop_open: "Shop status",
   road_access: "Road access",

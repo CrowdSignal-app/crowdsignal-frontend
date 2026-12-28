@@ -4,7 +4,9 @@ export function DemoBanner() {
       <span className="text-foreground font-semibold">STELLAR TESTNET</span>
       <span aria-hidden="true"> · </span>
       <span>
-        DEMO DATA — example records only; no real funds or transactions
+        Labels show provenance: LIVE SUPABASE (database rows), DEMO DATA
+        (preview fixtures), LOCAL BROWSER DRAFT (this device only). No real
+        funds move yet.
       </span>
     </div>
   );

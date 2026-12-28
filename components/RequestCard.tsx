@@ -1,9 +1,15 @@
 import Link from "next/link";
 import { formatDateTime, formatXlm, shortenAddress } from "@/lib/format";
-import { REQUEST_CATEGORY_LABELS, type DemoRequest } from "@/lib/types";
+import {
+  isLiveRequest,
+  REQUEST_CATEGORY_LABELS,
+  type RequestSummary,
+} from "@/lib/types";
 import { StatusBadge } from "./StatusBadge";
+import { SourceBadge } from "./SourceBadge";
 
-export function RequestCard({ request }: { request: DemoRequest }) {
+export function RequestCard({ request }: { request: RequestSummary }) {
+  const live = isLiveRequest(request);
   return (
     <article className="border-border bg-surface flex flex-col gap-3 rounded-xl border p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -45,16 +51,23 @@ export function RequestCard({ request }: { request: DemoRequest }) {
           </dd>
         </div>
         <div>
-          <dt className="text-muted">Requester (demo)</dt>
+          <dt className="text-muted">
+            {live ? "Requester wallet" : "Requester (demo)"}
+          </dt>
           <dd className="text-foreground mt-0.5 font-mono">
             {shortenAddress(request.requester_wallet)}
           </dd>
         </div>
       </dl>
-      <div className="flex items-center justify-between gap-2 pt-1">
-        <span className="border-border text-muted rounded border px-1.5 py-0.5 text-[11px] font-semibold">
-          DEMO DATA
-        </span>
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <SourceBadge kind={live ? "live" : "demo"} />
+          {live && !request.contract_id && (
+            <span className="text-muted text-[11px]">
+              Not linked to an on-chain contract yet
+            </span>
+          )}
+        </div>
         <Link
           href={`/requests/${request.id}`}
           className="text-accent text-sm font-semibold hover:underline"

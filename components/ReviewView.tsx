@@ -1,8 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import {
+  removeStorageAndNotify,
+  useStorageValue,
+  writeStorageAndNotify,
+} from "@/hooks/use-storage-value";
 import { CopyButton } from "@/components/CopyButton";
 import { EmptyState } from "@/components/StatePanels";
+import { reviewSelectionKey } from "@/lib/local-drafts";
 import { formatDateTime, formatXlm, shortenAddress } from "@/lib/format";
 import type { DemoRequest, DemoSubmission } from "@/lib/types";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -14,8 +20,18 @@ export function ReviewView({
   request: DemoRequest;
   submissions: readonly DemoSubmission[];
 }) {
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selectionKey = reviewSelectionKey(request.id);
+  const storedSelection = useStorageValue(selectionKey, "local");
+  const [sessionSelection, setSessionSelection] = useState<
+    string | null | undefined
+  >(undefined);
   const canSelectPayout = request.status === "OPEN";
+  const selectedId =
+    sessionSelection !== undefined
+      ? sessionSelection
+      : canSelectPayout
+        ? storedSelection
+        : null;
   const selected = canSelectPayout
     ? (submissions.find((submission) => submission.id === selectedId) ?? null)
     : null;
@@ -59,7 +75,7 @@ export function ReviewView({
         </legend>
         <div className="space-y-4">
           {submissions.map((submission) => {
-            const isSelected = selectedId === submission.id;
+            const isSelected = selected?.id === submission.id;
             return (
               <article
                 key={submission.id}
@@ -139,7 +155,14 @@ export function ReviewView({
                       name="selected-submission"
                       value={submission.id}
                       checked={isSelected}
-                      onChange={() => setSelectedId(submission.id)}
+                      onChange={() => {
+                        setSessionSelection(submission.id);
+                        writeStorageAndNotify(
+                          selectionKey,
+                          submission.id,
+                          "local",
+                        );
+                      }}
                       className="accent-[#14564a]"
                     />
                     Select submission{" "}
@@ -181,8 +204,20 @@ export function ReviewView({
           <p className="text-muted mt-3 text-xs">
             Only the original requester wallet will be able to authorize payout
             (Milestone 9). The amount comes from contract state, never from
-            client input.
+            client input. This preview selection is remembered only in this
+            browser&apos;s localStorage (LOCAL BROWSER DRAFT) and survives a
+            refresh.
           </p>
+          <button
+            type="button"
+            onClick={() => {
+              setSessionSelection(null);
+              removeStorageAndNotify(selectionKey, "local");
+            }}
+            className="border-border text-muted hover:text-foreground mt-3 mr-3 rounded-md border px-3 py-1.5 text-xs font-medium"
+          >
+            Clear preview selection
+          </button>
           <button
             type="button"
             disabled

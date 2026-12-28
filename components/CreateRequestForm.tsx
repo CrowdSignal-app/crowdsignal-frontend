@@ -1,9 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
+import {
+  removeStorageAndNotify,
+  useStorageValue,
+  writeStorageAndNotify,
+} from "@/hooks/use-storage-value";
 import { Field, INPUT_CLASS } from "@/components/Field";
+import { SourceBadge } from "@/components/SourceBadge";
 import { formatDateTime, formatXlm } from "@/lib/format";
+import {
+  CREATE_DRAFT_KEY,
+  hasCreateDraftContent,
+  parseCreateDraft,
+  serializeCreateDraft,
+} from "@/lib/local-drafts";
 import {
   REQUEST_CATEGORIES,
   validateCreateRequestForm,
@@ -35,10 +47,43 @@ const INITIAL: CreateRequestFormValues = {
 };
 
 export function CreateRequestForm() {
-  const [values, setValues] = useState<CreateRequestFormValues>(INITIAL);
+  const rawDraft = useStorageValue(CREATE_DRAFT_KEY, "local");
+  const storedDraft = useMemo(() => parseCreateDraft(rawDraft), [rawDraft]);
+  const [sessionValues, setSessionValues] =
+    useState<CreateRequestFormValues | null>(null);
+  const values = sessionValues ?? storedDraft?.values ?? INITIAL;
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [review, setReview] = useState<ValidatedCreateRequest | null>(null);
   const [locationStatus, setLocationStatus] = useState("");
+  const [storageNotice, setStorageNotice] = useState("");
+
+  const hasDraft = hasCreateDraftContent(values);
+
+  function persistDraft(next: CreateRequestFormValues) {
+    if (!hasCreateDraftContent(next)) {
+      removeStorageAndNotify(CREATE_DRAFT_KEY, "local");
+      return;
+    }
+    const ok = writeStorageAndNotify(
+      CREATE_DRAFT_KEY,
+      serializeCreateDraft(next, false, new Date().toISOString()),
+      "local",
+    );
+    setStorageNotice(
+      ok
+        ? "Draft saved only in this browser."
+        : "Browser storage is full or blocked — draft is kept in memory only for this tab.",
+    );
+  }
+
+  function discardDraft() {
+    removeStorageAndNotify(CREATE_DRAFT_KEY, "local");
+    setSessionValues(INITIAL);
+    setErrors({});
+    setReview(null);
+    setLocationStatus("");
+    setStorageNotice("Local browser draft discarded.");
+  }
 
   function useMyLocation() {
     setLocationStatus("");
@@ -48,8 +93,16 @@ export function CreateRequestForm() {
     }
     navigator.geolocation.getCurrentPosition(
       (position) => {
-        update("latitude", position.coords.latitude.toFixed(6));
-        update("longitude", position.coords.longitude.toFixed(6));
+        const withLat: CreateRequestFormValues = {
+          ...values,
+          latitude: position.coords.latitude.toFixed(6),
+        };
+        const next: CreateRequestFormValues = {
+          ...withLat,
+          longitude: position.coords.longitude.toFixed(6),
+        };
+        setSessionValues(next);
+        persistDraft(next);
         setLocationStatus(
           "Coordinates filled from your device. Edit or clear them before review if you prefer.",
         );
@@ -67,11 +120,14 @@ export function CreateRequestForm() {
     key: K,
     value: CreateRequestFormValues[K],
   ) {
-    setValues((prev) => ({ ...prev, [key]: value }));
+    const next = { ...values, [key]: value };
+    setSessionValues(next);
+    persistDraft(next);
   }
 
   function handleReview(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    persistDraft(values);
     const result = validateCreateRequestForm(values);
     if (result.ok) {
       setErrors({});
@@ -82,6 +138,40 @@ export function CreateRequestForm() {
     }
   }
 
+  const draftBanner = (
+    <div
+      aria-live="polite"
+      className="rounded-xl border border-sky-600/30 bg-sky-500/5 p-4 text-xs"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <SourceBadge kind="local" />
+          <span className="text-muted">
+            Your draft is autosaved to this browser&apos;s localStorage and
+            restored after refresh.
+          </span>
+        </div>
+        {hasDraft && (
+          <button
+            type="button"
+            onClick={discardDraft}
+            className="border-border text-foreground hover:bg-background rounded border px-2.5 py-1 text-xs font-semibold"
+          >
+            Discard local draft
+          </button>
+        )}
+      </div>
+      <p className="text-muted mt-2">
+        LOCAL BROWSER DRAFT means stored on this device only — not saved to
+        Supabase, not funded on-chain, and not visible to anyone else.
+        {storedDraft?.updatedAt
+          ? ` Last saved ${formatDateTime(storedDraft.updatedAt)}.`
+          : ""}
+        {storageNotice ? ` ${storageNotice}` : ""}
+      </p>
+    </div>
+  );
+
   if (review) {
     return (
       <div className="mx-auto max-w-3xl space-y-6">
@@ -90,9 +180,11 @@ export function CreateRequestForm() {
             Review your request
           </h1>
           <p className="text-muted mt-1 text-sm">
-            Check all fields before a wallet signature. Nothing has been sent.
+            Check all fields before a wallet signature. Nothing has been sent to
+            Supabase or Stellar.
           </p>
         </div>
+        {draftBanner}
         <dl className="divide-border border-border bg-surface divide-y rounded-xl border px-5">
           {[
             ["Title", review.title],
@@ -129,8 +221,9 @@ export function CreateRequestForm() {
           </p>
           <p className="mt-1">
             Wallet connection arrives in Milestone 6, and Soroban escrow funding
-            arrives in Milestone 7. No draft was saved and no transaction was
-            created here.
+            arrives in Milestone 7. A draft of these form fields is stored only
+            in this browser (LOCAL BROWSER DRAFT); no row was written to
+            Supabase and no transaction was created on-chain.
           </p>
           <button
             type="button"
@@ -140,13 +233,22 @@ export function CreateRequestForm() {
             Connect wallet &amp; fund escrow (not yet available)
           </button>
         </div>
-        <button
-          type="button"
-          onClick={() => setReview(null)}
-          className="border-border text-foreground hover:bg-surface rounded-md border px-4 py-2 text-sm font-semibold"
-        >
-          ← Back to edit
-        </button>
+        <div className="flex flex-wrap gap-3">
+          <button
+            type="button"
+            onClick={() => setReview(null)}
+            className="border-border text-foreground hover:bg-surface rounded-md border px-4 py-2 text-sm font-semibold"
+          >
+            ← Back to edit
+          </button>
+          <button
+            type="button"
+            onClick={discardDraft}
+            className="border-border text-muted hover:text-foreground rounded-md border px-4 py-2 text-sm font-medium"
+          >
+            Discard local draft
+          </button>
+        </div>
       </div>
     );
   }
@@ -160,6 +262,8 @@ export function CreateRequestForm() {
           place. Rewards are integer stroops displayed as XLM.
         </p>
       </div>
+
+      {draftBanner}
 
       <form
         onSubmit={handleReview}
@@ -407,6 +511,15 @@ export function CreateRequestForm() {
           >
             Review request
           </button>
+          {hasDraft && (
+            <button
+              type="button"
+              onClick={discardDraft}
+              className="border-border text-foreground hover:bg-background rounded-md border px-3 py-2 text-sm font-medium"
+            >
+              Discard local draft
+            </button>
+          )}
           <Link
             href="/requests"
             className="text-muted hover:text-foreground text-sm font-medium"

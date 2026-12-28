@@ -1,11 +1,23 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
-  DEMO_REQUESTS,
-  DEMO_SUBMISSIONS,
   getDemoRequest,
+  getDemoRequests,
   getDemoSubmissions,
 } from "../lib/demo-data";
+import { DEMO_REQUEST_IDS, isDemoRequestId, isUuid } from "../lib/ids";
+import {
+  DEFAULT_FEED_FILTERS,
+  hasCreateDraftContent,
+  hasSubmissionDraftContent,
+  parseCreateDraft,
+  parseFeedFilters,
+  parseSubmissionDraft,
+  serializeCreateDraft,
+  serializeSubmissionDraft,
+} from "../lib/local-drafts";
+import { mapDbRequestRow } from "../lib/supabase";
+import { PUBLIC_REQUEST_STATUSES } from "../lib/types";
 import {
   formatStroops,
   formatXlm,
@@ -301,9 +313,11 @@ describe("canonical metadata hash", () => {
 
 describe("demo fixtures", () => {
   it("never fabricates chain IDs or transaction hashes", () => {
-    expect(DEMO_REQUESTS.length).toBeGreaterThan(0);
-    for (const request of DEMO_REQUESTS) {
+    const demoRequests = getDemoRequests(now);
+    expect(demoRequests.length).toBeGreaterThan(0);
+    for (const request of demoRequests) {
       expect(request.demo).toBe(true);
+      expect(isDemoRequestId(request.id)).toBe(true);
       expect(request.chain_request_id).toBeNull();
       expect(request.metadata_hash).toBeNull();
       expect(request.contract_id).toBeNull();
@@ -311,20 +325,197 @@ describe("demo fixtures", () => {
       expect(request.payout_tx_hash).toBeNull();
       expect(request.refund_tx_hash).toBeNull();
       expect(Number.isInteger(request.reward_stroops)).toBe(true);
-    }
-    for (const submission of DEMO_SUBMISSIONS) {
-      expect(submission.demo).toBe(true);
-      const parent = getDemoRequest(submission.request_id);
-      expect(parent).toBeDefined();
-      if (parent) {
-        expect(Date.parse(submission.submitted_at)).toBeLessThanOrEqual(
-          Date.parse(parent.expires_at),
-        );
+      const subs = getDemoSubmissions(request.id, now);
+      for (const submission of subs) {
+        expect(submission.demo).toBe(true);
+        const parent = getDemoRequest(submission.request_id, now);
+        expect(parent).toBeDefined();
+        if (parent) {
+          expect(Date.parse(submission.submitted_at)).toBeLessThanOrEqual(
+            Date.parse(parent.expires_at),
+          );
+        }
       }
     }
-    expect(getDemoRequest("does-not-exist")).toBeUndefined();
-    expect(getDemoSubmissions("demo-hazratganj-shop").length).toBeGreaterThan(
-      0,
+    expect(getDemoRequest("does-not-exist", now)).toBeUndefined();
+    expect(
+      getDemoSubmissions("demo-hazratganj-shop", now).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("computes relative dates from the provided request-time clock", () => {
+    const later = new Date("2027-05-10T09:30:00.000Z");
+    const first = getDemoRequests(now);
+    const second = getDemoRequests(later);
+    expect(second).toHaveLength(first.length);
+    const deltaMs = later.getTime() - now.getTime();
+    for (let i = 0; i < first.length; i += 1) {
+      expect(Date.parse(second[i].created_at)).toBe(
+        Date.parse(first[i].created_at) + deltaMs,
+      );
+      expect(Date.parse(second[i].expires_at)).toBe(
+        Date.parse(first[i].expires_at) + deltaMs,
+      );
+      if (second[i].status === "OPEN") {
+        expect(Date.parse(second[i].expires_at)).toBeGreaterThan(
+          later.getTime(),
+        );
+        expect(Date.parse(second[i].created_at)).toBeLessThan(later.getTime());
+      }
+      if (second[i].status === "EXPIRED") {
+        expect(Date.parse(second[i].expires_at)).toBeLessThan(later.getTime());
+      }
+    }
+    for (const id of DEMO_REQUEST_IDS) {
+      const req = getDemoRequest(id, later);
+      expect(req).toBeDefined();
+      for (const sub of getDemoSubmissions(id, later)) {
+        expect(req).toBeDefined();
+        if (req) {
+          expect(Date.parse(sub.submitted_at)).toBeLessThanOrEqual(
+            Date.parse(req.expires_at),
+          );
+        }
+      }
+    }
+  });
+
+  it("recognizes UUIDs and demo IDs strictly", () => {
+    expect(isUuid("00000000-0000-4000-8000-000000000001")).toBe(true);
+    expect(isUuid("demo-hazratganj-shop")).toBe(false);
+    expect(isUuid("not-a-uuid")).toBe(false);
+    expect(isDemoRequestId("demo-hazratganj-shop")).toBe(true);
+    expect(isDemoRequestId("00000000-0000-4000-8000-000000000001")).toBe(false);
+  });
+});
+
+describe("live Supabase row mapping", () => {
+  const validRow: Record<string, unknown> = {
+    id: "b6c0d9e4-1234-4abc-8def-0123456789ab",
+    chain_request_id: "a".repeat(64),
+    requester_wallet:
+      "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB",
+    title: "Is the library open?",
+    question: "Is the public library open right now?",
+    category: "service_counter",
+    place_name: "Gomti Nagar",
+    location_description: null,
+    reward_stroops: "50000000",
+    expires_at: "2027-01-01T12:00:00+00:00",
+    metadata_hash: "b".repeat(64),
+    status: "OPEN",
+    contract_id: null,
+    funding_tx_hash: null,
+    payout_tx_hash: null,
+    refund_tx_hash: null,
+    created_at: "2026-12-28T10:00:00+00:00",
+    updated_at: "2026-12-28T10:00:00+00:00",
+  };
+
+  it("maps a valid public DB row without fabricating contract IDs or demo flags", () => {
+    const mapped = mapDbRequestRow(validRow);
+    expect(mapped).not.toBeNull();
+    if (mapped) {
+      expect(mapped.source).toBe("live");
+      expect(mapped.reward_stroops).toBe(50_000_000);
+      expect(mapped.contract_id).toBeNull();
+      expect(mapped.funding_tx_hash).toBeNull();
+      expect(mapped.location_description).toBeNull();
+      expect(mapped.expires_at).toBe("2027-01-01T12:00:00.000Z");
+    }
+  });
+
+  it("rejects invalid UUIDs, non-integer or out-of-range stroops, bad statuses, and missing hashes", () => {
+    expect(mapDbRequestRow({ ...validRow, id: "not-uuid" })).toBeNull();
+    for (const reward of ["0", "-5", "12.5", 10.25, "10000000000001", "abc"]) {
+      expect(
+        mapDbRequestRow({ ...validRow, reward_stroops: reward }),
+      ).toBeNull();
+    }
+    expect(mapDbRequestRow({ ...validRow, status: "BOGUS" })).toBeNull();
+    expect(mapDbRequestRow({ ...validRow, metadata_hash: "" })).toBeNull();
+    expect(
+      mapDbRequestRow({ ...validRow, expires_at: "not-a-date" }),
+    ).toBeNull();
+  });
+
+  it("only queries publicly readable statuses (never DRAFT/FUNDING_PENDING)", () => {
+    expect(PUBLIC_REQUEST_STATUSES).toEqual([
+      "OPEN",
+      "EXPIRED",
+      "PAID",
+      "REFUNDED",
+    ]);
+  });
+});
+
+describe("local browser draft serialization", () => {
+  it("round-trips create drafts and rejects malformed payloads", () => {
+    const raw = serializeCreateDraft(
+      { ...baseForm, title: "Is the post office open?" },
+      false,
+      "2026-12-28T12:00:00.000Z",
     );
+    const parsed = parseCreateDraft(raw);
+    expect(parsed?.values.title).toBe("Is the post office open?");
+    expect(parsed?.values.reward_xlm).toBe("10.5");
+    expect(hasCreateDraftContent(parsed!.values)).toBe(true);
+
+    expect(parseCreateDraft("{broken json")).toBeNull();
+    expect(parseCreateDraft('{"version":2}')).toBeNull();
+    expect(
+      parseCreateDraft(JSON.stringify({ ...parsed, values: { title: 5 } })),
+    ).toBeNull();
+    expect(parseCreateDraft(null)).toBeNull();
+  });
+
+  it("round-trips submission drafts, enforces request binding, and drops hidden coordinates", () => {
+    const serialized = serializeSubmissionDraft(
+      {
+        requestId: "demo-hazratganj-shop",
+        answer: "Yes",
+        explanation: "Shutter is open",
+        additionalNote: "",
+        locationShared: false,
+        latitude: 26.85,
+        longitude: 80.95,
+        clientCapturedAt: "2026-12-28T11:59:00.000Z",
+        photo: { name: "shop.png", type: "image/png", size: 1234 },
+      },
+      "2026-12-28T12:01:00.000Z",
+    );
+    const parsed = parseSubmissionDraft(serialized, "demo-hazratganj-shop");
+    expect(parsed?.latitude).toBeNull();
+    expect(parsed?.longitude).toBeNull();
+    expect(parsed?.clientCapturedAt).toBeNull();
+    expect(parsed?.photo?.name).toBe("shop.png");
+    expect(hasSubmissionDraftContent(parsed!)).toBe(true);
+    expect(parseSubmissionDraft(serialized, "demo-gomti-road")).toBeNull();
+    expect(parseSubmissionDraft("not json")).toBeNull();
+    expect(parseSubmissionDraft(JSON.stringify({ version: 2 }))).toBeNull();
+  });
+
+  it("falls back to safe feed filter defaults for corrupt storage", () => {
+    expect(parseFeedFilters("garbage")).toEqual(DEFAULT_FEED_FILTERS);
+    expect(
+      parseFeedFilters(
+        JSON.stringify({ sort: "weird", status: "BAD", source: "x" }),
+      ),
+    ).toEqual(DEFAULT_FEED_FILTERS);
+    expect(
+      parseFeedFilters(
+        JSON.stringify({
+          sort: "reward",
+          status: "PAID",
+          source: "live",
+          query: "shop",
+        }),
+      ),
+    ).toEqual({
+      sort: "reward",
+      status: "PAID",
+      source: "live",
+      query: "shop",
+    });
   });
 });

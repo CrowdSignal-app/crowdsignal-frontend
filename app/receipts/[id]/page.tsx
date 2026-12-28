@@ -1,12 +1,16 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import { CopyButton } from "@/components/CopyButton";
+import { SourceBadge } from "@/components/SourceBadge";
+import { LoadingState } from "@/components/StatePanels";
 import { StatusBadge } from "@/components/StatusBadge";
-import { DEMO_REQUESTS, getDemoRequest } from "@/lib/demo-data";
+import { DEMO_REQUEST_IDS } from "@/lib/ids";
 import { formatDateTime, formatXlm } from "@/lib/format";
+import { loadDemoRequestWithSubmissions } from "@/lib/server-requests";
 
 export function generateStaticParams() {
-  return DEMO_REQUESTS.map((request) => ({ id: request.id }));
+  return DEMO_REQUEST_IDS.map((id) => ({ id }));
 }
 
 function ExplorerLink({ label, hash }: { label: string; hash: string | null }) {
@@ -30,13 +34,21 @@ function ExplorerLink({ label, hash }: { label: string; hash: string | null }) {
 
 export const instant = false;
 
-export default async function ReceiptPage({
+export default function ReceiptPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
+  return (
+    <Suspense fallback={<LoadingState label="Loading receipt…" />}>
+      <ReceiptContent params={params} />
+    </Suspense>
+  );
+}
+
+async function ReceiptContent({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const request = getDemoRequest(id);
+  const { request } = await loadDemoRequestWithSubmissions(id);
   if (!request) notFound();
 
   return (
@@ -50,8 +62,8 @@ export default async function ReceiptPage({
         </Link>
         <span aria-hidden="true">/</span>
         <span className="text-foreground font-semibold">Receipt</span>
-        <span className="border-border ml-auto rounded border px-2 py-0.5 text-xs font-semibold">
-          DEMO DATA
+        <span className="ml-auto">
+          <SourceBadge kind="demo" />
         </span>
       </div>
 

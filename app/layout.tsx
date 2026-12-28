@@ -42,8 +42,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <footer className="border-border bg-surface text-muted border-t px-4 py-6 text-xs">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
             <p>
-              CrowdSignal · Stellar Testnet demo · No real funds or on-chain
-              transactions in this preview.
+              CrowdSignal · Stellar Testnet · Live Supabase rows, DEMO DATA
+              fixtures, and local browser drafts are labelled separately; no
+              on-chain escrow yet (Milestone 7).
             </p>
             <div className="flex gap-4">
               <a

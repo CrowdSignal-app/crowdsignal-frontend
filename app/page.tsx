@@ -1,6 +1,48 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { RequestCard } from "@/components/RequestCard";
-import { DEMO_REQUESTS } from "@/lib/demo-data";
+import { SourceBadge } from "@/components/SourceBadge";
+import { LoadingState } from "@/components/StatePanels";
+import { loadDemoRequestsWithNow, loadLiveFeed } from "@/lib/server-requests";
+
+async function LandingPreviewSection() {
+  const [{ liveConfigured, liveRequests }, { requests }] = await Promise.all([
+    loadLiveFeed(2),
+    loadDemoRequestsWithNow(),
+  ]);
+
+  const hasLive = liveRequests.length > 0;
+  return (
+    <section aria-labelledby="preview">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="preview" className="text-foreground text-xl font-semibold">
+          Public request preview
+        </h2>
+        <SourceBadge kind={hasLive ? "live" : "demo"} />
+      </div>
+      <p className="text-muted mt-1 text-xs">
+        {hasLive
+          ? "Showing live public rows from Supabase. Switch to the requests page to see both live rows and DEMO DATA fixtures."
+          : liveConfigured
+            ? "Supabase currently has no public request rows, so showing DEMO DATA fixtures below."
+            : "Supabase public connection is not configured, so showing DEMO DATA fixtures below."}
+      </p>
+      <div className="mt-4 grid gap-4 md:grid-cols-2">
+        {(hasLive ? liveRequests.slice(0, 2) : requests.slice(0, 2)).map(
+          (request) => (
+            <RequestCard key={request.id} request={request} />
+          ),
+        )}
+      </div>
+      <Link
+        href="/requests"
+        className="text-accent mt-4 inline-block text-sm font-semibold hover:underline"
+      >
+        View all requests →
+      </Link>
+    </section>
+  );
+}
 
 const STEPS = [
   {
@@ -56,8 +98,10 @@ export default function LandingPage() {
           </button>
         </div>
         <p className="text-muted mt-3 text-xs">
-          This preview shows labelled DEMO DATA only. No wallet is connected and
-          no funds move on-chain yet.
+          Public Supabase rows are labelled LIVE SUPABASE, preview fixtures are
+          labelled DEMO DATA, and your own form drafts on this device are
+          labelled LOCAL BROWSER DRAFT. No wallet is connected and no funds move
+          on-chain yet.
         </p>
       </section>
 
@@ -120,25 +164,9 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <section aria-labelledby="preview">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="preview" className="text-foreground text-xl font-semibold">
-            Public request preview
-          </h2>
-          <span className="text-muted text-xs font-semibold">DEMO DATA</span>
-        </div>
-        <div className="mt-4 grid gap-4 md:grid-cols-2">
-          {DEMO_REQUESTS.slice(0, 2).map((request) => (
-            <RequestCard key={request.id} request={request} />
-          ))}
-        </div>
-        <Link
-          href="/requests"
-          className="text-accent mt-4 inline-block text-sm font-semibold hover:underline"
-        >
-          View all demo requests →
-        </Link>
-      </section>
+      <Suspense fallback={<LoadingState label="Loading request preview…" />}>
+        <LandingPreviewSection />
+      </Suspense>
 
       <section aria-labelledby="links" className="border-border border-t pt-6">
         <h2 id="links" className="text-foreground text-sm font-semibold">

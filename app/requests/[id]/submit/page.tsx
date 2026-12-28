@@ -1,21 +1,33 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { SourceBadge } from "@/components/SourceBadge";
+import { LoadingState } from "@/components/StatePanels";
 import { SubmissionForm } from "@/components/SubmissionForm";
-import { DEMO_REQUESTS, getDemoRequest } from "@/lib/demo-data";
+import { DEMO_REQUEST_IDS } from "@/lib/ids";
+import { loadDemoRequestWithSubmissions } from "@/lib/server-requests";
 
 export function generateStaticParams() {
-  return DEMO_REQUESTS.map((request) => ({ id: request.id }));
+  return DEMO_REQUEST_IDS.map((id) => ({ id }));
 }
 
 export const instant = false;
 
-export default async function SubmitPage({
+export default function SubmitPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
+  return (
+    <Suspense fallback={<LoadingState label="Loading submission form…" />}>
+      <SubmitContent params={params} />
+    </Suspense>
+  );
+}
+
+async function SubmitContent({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const request = getDemoRequest(id);
+  const { request } = await loadDemoRequestWithSubmissions(id);
   if (!request) notFound();
 
   return (
@@ -27,8 +39,8 @@ export default async function SubmitPage({
         >
           ← Request details
         </Link>
-        <span className="border-border ml-auto rounded border px-2 py-0.5 text-xs font-semibold">
-          DEMO DATA
+        <span className="ml-auto">
+          <SourceBadge kind="demo" />
         </span>
       </div>
       <div>

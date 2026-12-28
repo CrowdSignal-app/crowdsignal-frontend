@@ -1,6 +1,25 @@
+import { Suspense } from "react";
 import { FeedView } from "@/components/FeedView";
-import { DEMO_REQUESTS } from "@/lib/demo-data";
+import { LoadingState } from "@/components/StatePanels";
+import { loadDemoRequestsWithNow, loadLiveFeed } from "@/lib/server-requests";
 
 export default function RequestsPage() {
-  return <FeedView requests={DEMO_REQUESTS} />;
+  return (
+    <Suspense fallback={<LoadingState label="Loading public requests…" />}>
+      <RequestsContent />
+    </Suspense>
+  );
+}
+
+async function RequestsContent() {
+  const { liveConfigured, liveRequests, liveError } = await loadLiveFeed(50);
+  const { requests } = await loadDemoRequestsWithNow();
+  return (
+    <FeedView
+      demoRequests={requests}
+      initialLiveRequests={liveRequests}
+      initialLiveError={liveError}
+      liveConfigured={liveConfigured}
+    />
+  );
 }

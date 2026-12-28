@@ -1,29 +1,37 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { LocalRequestDraftCard } from "@/components/LocalRequestDraftCard";
 import { ReviewView } from "@/components/ReviewView";
+import { SourceBadge } from "@/components/SourceBadge";
+import { LoadingState } from "@/components/StatePanels";
 import { StatusBadge } from "@/components/StatusBadge";
-import {
-  DEMO_REQUESTS,
-  getDemoRequest,
-  getDemoSubmissions,
-} from "@/lib/demo-data";
+import { DEMO_REQUEST_IDS } from "@/lib/ids";
 import { formatDateTime, formatXlm } from "@/lib/format";
+import { loadDemoRequestWithSubmissions } from "@/lib/server-requests";
 
 export function generateStaticParams() {
-  return DEMO_REQUESTS.map((request) => ({ id: request.id }));
+  return DEMO_REQUEST_IDS.map((id) => ({ id }));
 }
 
 export const instant = false;
 
-export default async function ReviewPage({
+export default function ReviewPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
+  return (
+    <Suspense fallback={<LoadingState label="Loading review page…" />}>
+      <ReviewContent params={params} />
+    </Suspense>
+  );
+}
+
+async function ReviewContent({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const request = getDemoRequest(id);
+  const { request, submissions } = await loadDemoRequestWithSubmissions(id);
   if (!request) notFound();
-  const submissions = getDemoSubmissions(id);
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
@@ -38,8 +46,8 @@ export default async function ReviewPage({
         <span className="text-foreground font-semibold">
           Review submissions
         </span>
-        <span className="border-border ml-auto rounded border px-2 py-0.5 text-xs font-semibold">
-          DEMO DATA
+        <span className="ml-auto">
+          <SourceBadge kind="demo" />
         </span>
       </div>
 
@@ -62,6 +70,7 @@ export default async function ReviewPage({
       </p>
 
       <ReviewView request={request} submissions={submissions} />
+      <LocalRequestDraftCard requestId={id} />
     </div>
   );
 }
