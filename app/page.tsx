@@ -1,69 +1,161 @@
-import Image from "next/image";
+import Link from "next/link";
+import { RequestCard } from "@/components/RequestCard";
+import { DEMO_REQUESTS } from "@/lib/demo-data";
 
-export default function Home() {
+const STEPS = [
+  {
+    title: "1. Ask",
+    body: "A requester posts a specific local question, a reward in XLM, a place, and an expiry. The reward is held by a Soroban escrow contract — not by an operator.",
+  },
+  {
+    title: "2. Observe",
+    body: "Contributors answer with an explanation and optional photo or voluntarily shared location. Evidence stays off-chain and access-controlled.",
+  },
+  {
+    title: "3. Settle",
+    body: "The requester selects one submission; the contract releases the exact reward. If nobody is selected before expiry, the requester can reclaim the escrow.",
+  },
+];
+
+export default function LandingPage() {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex w-full max-w-3xl flex-1 flex-col items-center justify-between bg-white px-16 py-32 sm:items-start dark:bg-black">
-        <Image
-          className="h-5 w-[100px] dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl leading-10 font-semibold tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="bg-foreground text-background flex h-12 w-full items-center justify-center gap-2 rounded-full px-5 transition-colors hover:bg-[#383838] md:w-[158px] dark:hover:bg-[#ccc]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+    <div className="space-y-12">
+      <section className="border-border bg-surface rounded-2xl border p-6 sm:p-10">
+        <p className="text-accent text-xs font-semibold tracking-widest uppercase">
+          Civic micro-signals · Stellar Testnet
+        </p>
+        <h1 className="text-foreground mt-3 max-w-3xl text-3xl font-bold tracking-tight sm:text-4xl">
+          Pay for a timely local answer, backed by real evidence.
+        </h1>
+        <p className="text-muted mt-4 max-w-2xl text-base">
+          CrowdSignal connects people who need to know something right now — is
+          a shop open, is a road passable, is a counter serving — with nearby
+          people who can check. Rewards are held and released by a transparent
+          smart contract on Stellar Testnet.
+        </p>
+        <div className="mt-6 flex flex-wrap items-center gap-3">
+          <Link
+            href="/requests"
+            className="bg-accent hover:bg-accent-strong rounded-md px-4 py-2.5 text-sm font-semibold text-white"
           >
-            <Image
-              className="h-[14px] w-4 dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] md:w-[158px] dark:border-white/[.145] dark:hover:bg-[#1a1a1a]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+            Browse requests
+          </Link>
+          <Link
+            href="/requests/new"
+            className="border-border text-foreground hover:bg-background rounded-md border px-4 py-2.5 text-sm font-semibold"
           >
-            Documentation
-          </a>
+            Create a request
+          </Link>
+          <button
+            type="button"
+            disabled
+            title="Freighter wallet connection arrives in Milestone 6"
+            className="border-border text-muted rounded-md border px-4 py-2.5 text-sm font-medium opacity-70"
+          >
+            Connect wallet (not yet available)
+          </button>
         </div>
-      </main>
+        <p className="text-muted mt-3 text-xs">
+          This preview shows labelled DEMO DATA only. No wallet is connected and
+          no funds move on-chain yet.
+        </p>
+      </section>
+
+      <section aria-labelledby="how-it-works">
+        <h2 id="how-it-works" className="text-foreground text-xl font-semibold">
+          How it works
+        </h2>
+        <div className="mt-4 grid gap-4 md:grid-cols-3">
+          {STEPS.map((step) => (
+            <div
+              key={step.title}
+              className="border-border bg-surface rounded-xl border p-5"
+            >
+              <h3 className="text-foreground text-base font-semibold">
+                {step.title}
+              </h3>
+              <p className="text-muted mt-2 text-sm">{step.body}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section aria-labelledby="roles">
+        <h2 id="roles" className="text-foreground text-xl font-semibold">
+          Two roles, clear boundaries
+        </h2>
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
+          <div className="border-border bg-surface rounded-xl border p-5">
+            <h3 className="text-foreground text-base font-semibold">
+              Requester
+            </h3>
+            <p className="text-muted mt-2 text-sm">
+              Funds an escrow, reviews submitted evidence, and approves one
+              contributor. You cannot fabricate a payout or change chain state
+              from the browser.
+            </p>
+            <Link
+              href="/requests/new"
+              className="text-accent mt-3 inline-block text-sm font-semibold hover:underline"
+            >
+              Create a request →
+            </Link>
+          </div>
+          <div className="border-border bg-surface rounded-xl border p-5">
+            <h3 className="text-foreground text-base font-semibold">
+              Contributor
+            </h3>
+            <p className="text-muted mt-2 text-sm">
+              Answers an open request with a short explanation and optional
+              photo or shared location. Text-only answers are always possible; a
+              photo or pin is not treated as proof of authenticity.
+            </p>
+            <Link
+              href="/requests"
+              className="text-accent mt-3 inline-block text-sm font-semibold hover:underline"
+            >
+              See open requests →
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="preview">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 id="preview" className="text-foreground text-xl font-semibold">
+            Public request preview
+          </h2>
+          <span className="text-muted text-xs font-semibold">DEMO DATA</span>
+        </div>
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
+          {DEMO_REQUESTS.slice(0, 2).map((request) => (
+            <RequestCard key={request.id} request={request} />
+          ))}
+        </div>
+        <Link
+          href="/requests"
+          className="text-accent mt-4 inline-block text-sm font-semibold hover:underline"
+        >
+          View all demo requests →
+        </Link>
+      </section>
+
+      <section aria-labelledby="links" className="border-border border-t pt-6">
+        <h2 id="links" className="text-foreground text-sm font-semibold">
+          Documentation
+        </h2>
+        <div className="text-accent mt-2 flex flex-wrap gap-5 text-sm">
+          <a
+            href="https://github.com/CrowdSignal-app"
+            className="hover:text-foreground underline"
+          >
+            GitHub organization
+          </a>
+          <Link href="/dashboard" className="hover:text-foreground underline">
+            Dashboard preview
+          </Link>
+        </div>
+      </section>
     </div>
   );
 }

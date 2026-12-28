@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import Link from "next/link";
+import { DemoBanner } from "@/components/DemoBanner";
+import { SiteHeader } from "@/components/SiteHeader";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -24,7 +27,41 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="flex min-h-full flex-col">{children}</body>
+      <body className="flex min-h-full flex-col">
+        <a href="#main-content" className="skip-link">
+          Skip to main content
+        </a>
+        <DemoBanner />
+        <SiteHeader />
+        <main
+          id="main-content"
+          className="mx-auto w-full max-w-6xl flex-1 px-4 py-8"
+        >
+          {children}
+        </main>
+        <footer className="border-border bg-surface text-muted border-t px-4 py-6 text-xs">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
+            <p>
+              CrowdSignal · Stellar Testnet demo · No real funds or on-chain
+              transactions in this preview.
+            </p>
+            <div className="flex gap-4">
+              <a
+                href="https://github.com/CrowdSignal-app"
+                className="hover:text-foreground underline"
+              >
+                GitHub
+              </a>
+              <Link
+                href="/requests"
+                className="hover:text-foreground underline"
+              >
+                Public requests
+              </Link>
+            </div>
+          </div>
+        </footer>
+      </body>
     </html>
   );
 }

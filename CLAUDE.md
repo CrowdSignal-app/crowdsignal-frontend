@@ -41,7 +41,33 @@ Never commit `.env.local` or any secret.
 
 ## Structure
 
-- `app/` — pages and route handlers.
-- `components/` — UI components (added from Milestone 5).
-- `lib/` — stellar, supabase, validation, metadata, utils (added later).
-- `tests/` — unit tests.
+- `app/` — App Router pages, loading/error/not-found boundaries.
+- `components/` — client and presentational components/forms.
+- `lib/` — `format.ts` (integer stroops), `metadata.ts` (canonical hash),
+  `validation.ts` (client validation), `demo-data.ts` (DEMO DATA fixtures),
+  `types.ts`.
+- `tests/` — Vitest unit tests (`TZ=UTC` set in `vitest.config.mts`).
+
+## Milestone status
+
+- Milestone 2 baseline: `a6492b5`.
+- Milestone 5 (frontend experience): implemented in working tree, pending gate
+  approval. Only use `DEMO DATA` fixtures — no wallet connection, DB writes, or
+  chain transactions yet.
+
+## Conventions / gotchas
+
+- Next.js 16 with `cacheComponents: true` and `partialPrefetching: true`:
+  `usePathname()` (client hooks) must sit inside `<Suspense>` (see `SiteHeader`).
+  Dynamic demo `[id]` pages use `generateStaticParams` + `export const instant = false`
+  and `await params` directly, calling `notFound()` for unknown IDs. With Cache
+  Components, request-time `notFound()` for unlisted dynamic IDs streams the
+  not-found UI after the app shell (`200` HTTP status + `noindex`); this is
+  documented Next 16 behavior, not a bug. Consult `node_modules/next/dist/docs/`
+  before changing routing/rendering code (AGENTS.md).
+- Canonical metadata hash must stay byte-identical with
+  `crowdsignal-backend/src/metadata.ts`: 4 optional presence flags in order
+  (`location_description`, `latitude/longitude` pair, `radius_meters`,
+  `evidence_guidance`); latitude and longitude must both be present or both
+  absent (lat [-90, 90], lon [-180, 180]) as i64 LE microdegrees; reward i128 LE;
+  expiry u64 LE. Do not import across sibling repo directories in committed code.
