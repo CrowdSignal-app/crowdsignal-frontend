@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   removeStorageAndNotify,
@@ -10,6 +11,7 @@ import {
 } from "@/hooks/use-storage-value";
 import { CopyButton } from "@/components/CopyButton";
 import { EmptyState, ErrorState, LoadingState } from "@/components/StatePanels";
+import { SettlementControls } from "@/components/SettlementControls";
 import { SourceBadge } from "@/components/SourceBadge";
 import { WalletControls } from "@/components/WalletControls";
 import { useWallet } from "@/components/WalletProvider";
@@ -71,6 +73,7 @@ export function LiveReviewView({ request }: { request: LiveRequest }) {
     <LiveSubmissionsList
       key={session.token}
       token={session.token}
+      sessionWallet={session.walletAddress}
       request={request}
       expireSession={expireSession}
     />
@@ -79,10 +82,12 @@ export function LiveReviewView({ request }: { request: LiveRequest }) {
 
 function LiveSubmissionsList({
   token,
+  sessionWallet,
   request,
   expireSession,
 }: {
   token: string;
+  sessionWallet: string;
   request: LiveRequest;
   expireSession: (reason: string) => void;
 }) {
@@ -93,6 +98,7 @@ function LiveSubmissionsList({
   const [attempt, setAttempt] = useState(0);
   const [refreshingId, setRefreshingId] = useState<string | null>(null);
   const [refreshError, setRefreshError] = useState("");
+  const router = useRouter();
   const selectionKey = reviewSelectionKey(request.id);
   const storedSelection = useStorageValue(selectionKey, "local");
 
@@ -221,6 +227,23 @@ function LiveSubmissionsList({
         >
           {refreshError}
         </p>
+      )}
+      {(request.status === "PAID" ||
+        request.status === "PAYOUT_PENDING" ||
+        request.status === "PAYOUT_FAILED" ||
+        request.status === "RECONCILIATION_REQUIRED") && (
+        <SettlementControls
+          action="PAYOUT"
+          requestId={request.id}
+          token={token}
+          sessionWallet={sessionWallet}
+          status={request.status}
+          expiresAt={request.expires_at}
+          initialPayoutTxHash={request.payout_tx_hash}
+          initialRefundTxHash={request.refund_tx_hash}
+          expireSession={expireSession}
+          onSettled={() => router.refresh()}
+        />
       )}
       {result.submissions.map((submission) => (
         <article
@@ -354,24 +377,34 @@ function LiveSubmissionsList({
             </div>
           </dl>
           <p className="text-muted mt-3 text-xs">
-            Only the original requester can authorize payout (Milestone 9). The
-            amount will come from contract state, never client input. This
+            Only the original requester can authorize payout. The exact reward
+            is read from contract and server state, never client input. This
             selection is remembered only in this browser (LOCAL BROWSER DRAFT).
           </p>
-          <button
-            type="button"
-            onClick={() => removeStorageAndNotify(selectionKey, "local")}
-            className="border-border text-muted hover:text-foreground mt-3 rounded-md border px-3 py-1.5 text-xs font-medium"
-          >
-            Clear preview selection
-          </button>
-          <button
-            type="button"
-            disabled
-            className="border-border text-muted mt-3 ml-3 rounded-md border px-4 py-2 text-xs font-semibold opacity-70"
-          >
-            Approve payout on-chain (not yet available — Milestone 9)
-          </button>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => removeStorageAndNotify(selectionKey, "local")}
+              className="border-border text-muted hover:text-foreground rounded-md border px-3 py-1.5 text-xs font-medium"
+            >
+              Clear preview selection
+            </button>
+          </div>
+          <div className="mt-3">
+            <SettlementControls
+              action="PAYOUT"
+              requestId={request.id}
+              token={token}
+              sessionWallet={sessionWallet}
+              status={request.status}
+              expiresAt={request.expires_at}
+              submissionId={selected.id}
+              initialPayoutTxHash={request.payout_tx_hash}
+              initialRefundTxHash={request.refund_tx_hash}
+              expireSession={expireSession}
+              onSettled={() => router.refresh()}
+            />
+          </div>
         </div>
       )}
       <p className="text-muted text-xs">

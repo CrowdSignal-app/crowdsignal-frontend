@@ -202,11 +202,11 @@ export function ReviewView({
             </div>
           </dl>
           <p className="text-muted mt-3 text-xs">
-            Only the original requester wallet will be able to authorize payout
-            (Milestone 9). The amount comes from contract state, never from
-            client input. This preview selection is remembered only in this
-            browser&apos;s localStorage (LOCAL BROWSER DRAFT) and survives a
-            refresh.
+            DEMO DATA does not authorize a real payout. On a real funded
+            request, only the original requester wallet can authorize payout;
+            the exact amount comes from contract state, never client input. This
+            preview selection is remembered only in this browser&apos;s
+            localStorage (LOCAL BROWSER DRAFT) and survives a refresh.
           </p>
           <button
             type="button"
@@ -221,10 +221,10 @@ export function ReviewView({
           <button
             type="button"
             disabled
-            title="Payout requires wallet integration, contract deployment, and funded escrow"
+            title="Demo fixtures have no real escrow; open a funded live request to authorize payout"
             className="border-border text-muted mt-4 rounded-md border px-4 py-2 text-xs font-semibold opacity-70"
           >
-            Approve payout on-chain (not yet available — Milestone 9)
+            Approve payout on-chain (demo only)
           </button>
         </div>
       )}

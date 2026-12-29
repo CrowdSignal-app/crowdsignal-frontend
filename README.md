@@ -4,7 +4,7 @@ Next.js (App Router) + TypeScript + Tailwind frontend for **CrowdSignal**:
 pay for timely, evidence-backed local information, with rewards held and
 released through a Soroban escrow contract on **Stellar Testnet**.
 
-> **Status:** Milestone 8 live evidence submission & private review implemented (pending milestone gate approval; Milestone 7 approved).
+> **Status:** Milestone 9 payout, receipt, and refund implemented (pending milestone gate approval; Milestone 7 approved).
 > Wallet connect/disconnect, Testnet enforcement, SEP-53 challenge verification,
 > short-lived wallet-auth Supabase JWT sessions (in-memory only), RLS-scoped
 > wallet request/submission reads, and live evidence submission/private photo
@@ -14,8 +14,9 @@ released through a Soroban escrow contract on **Stellar Testnet**.
 > server-verified `service_role` routes and marks a request `OPEN` only after
 > on-chain confirmation with matching `create_request` envelope parameters.
 > Public UI still uses three visibly labelled data origins: **`LIVE SUPABASE`**,
-> **`DEMO DATA`**, and **`LOCAL BROWSER DRAFT`**. On-chain payout/refund (M9) is
-> **not** wired up yet — those controls remain disabled and labelled.
+> **`DEMO DATA`**, and **`LOCAL BROWSER DRAFT`**. Requester-authorized on-chain
+> payout, expired refunds, and confirmed settlement receipts are live on real
+> funded requests; demo fixtures never authorize real transactions.
 
 ## Prerequisites
 

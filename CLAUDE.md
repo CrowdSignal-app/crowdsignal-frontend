@@ -108,7 +108,20 @@ Never commit `.env.local` or any secret.
     only for RLS-authorized wallets. Photos/GPS never go on-chain.
   - `proxy.ts` protects live UUID `/submit` and `/review` routes; detail, submit,
     and review pages branch between `DEMO DATA` and `LIVE SUPABASE`.
-  - M9 payout/refund and selection persistence remain disabled and labelled.
+- Milestone 9 (payout, receipt, refund): implemented, pending gate approval.
+  - `lib/settlement/` + `/api/escrow/settlement/prepare` and `/sync` verify the
+    requester, build and verify canonical `release_reward` / `refund_expired`
+    envelopes, sign via Freighter, reconcile chain events and contract state,
+    and persist confirmed `payout_tx_hash` / `refund_tx_hash` /
+    `selected_submission_id` service-role-only.
+  - Payout pays exact reward to the selected submission's contributor;
+    `PAID` and `REFUNDED` are mutually exclusive; duplicate payout and refund
+    before expiry are rejected; pending attempts sync without a second
+    signature.
+  - `components/SettlementControls.tsx` wires requester payout on
+    `LiveReviewView` and expired refund in `FundingControls`;
+    `app/receipts/[id]/page.tsx` and `proxy.ts` serve live settlement receipts
+    for public statuses while demo fixtures remain clearly labelled.
   - SDK: `@stellar/varial-sdk@7.0.0` (exact pin) — official SDF package formerly
     named `@stellar/freighter-api` (6.x is deprecated and logs a warning on import).
     Uses the same `FREIGHTER_EXTERNAL_MSG_*` `postMessage` protocol, so it works

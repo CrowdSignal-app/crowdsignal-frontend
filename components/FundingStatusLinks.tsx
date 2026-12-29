@@ -7,6 +7,8 @@ interface FundingStatusLinksProps {
   chainRequestId?: string | null;
   fundingTxHash?: string | null;
   submittedTxHash?: string | null;
+  payoutTxHash?: string | null;
+  refundTxHash?: string | null;
   lastSyncedAt?: string | null;
 }
 
@@ -15,11 +17,15 @@ export function FundingStatusLinks({
   chainRequestId,
   fundingTxHash,
   submittedTxHash,
+  payoutTxHash = null,
+  refundTxHash = null,
   lastSyncedAt,
 }: FundingStatusLinksProps) {
   const contractUrl = contractExplorerUrl(contractId);
   const fundingTxUrl = txExplorerUrl(fundingTxHash);
   const submittedTxUrl = txExplorerUrl(submittedTxHash);
+  const payoutTxUrl = txExplorerUrl(payoutTxHash);
+  const refundTxUrl = txExplorerUrl(refundTxHash);
   const showSubmittedCandidate =
     Boolean(submittedTxHash) && submittedTxHash !== fundingTxHash;
 
@@ -136,6 +142,67 @@ export function FundingStatusLinks({
           </>
         )}
       </div>
+
+      {(payoutTxHash || refundTxHash) && (
+        <div className="grid gap-3 sm:col-span-2 sm:grid-cols-2">
+          <div>
+            <dt className="text-muted font-medium">
+              Confirmed payout transaction hash
+            </dt>
+            <dd className="text-foreground mt-0.5 flex flex-wrap items-center gap-2 font-mono break-all">
+              {payoutTxHash ? (
+                <>
+                  <span data-testid="payout-tx-hash-value">{payoutTxHash}</span>
+                  <CopyButton
+                    value={payoutTxHash}
+                    label="Copy payout tx hash"
+                  />
+                </>
+              ) : (
+                <span className="text-muted font-sans">None</span>
+              )}
+            </dd>
+            {payoutTxHash && payoutTxUrl && (
+              <a
+                href={payoutTxUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-accent mt-1 inline-block font-semibold hover:underline"
+              >
+                View payout tx on Stellar Expert (new tab) ↗
+              </a>
+            )}
+          </div>
+          <div>
+            <dt className="text-muted font-medium">
+              Confirmed refund transaction hash
+            </dt>
+            <dd className="text-foreground mt-0.5 flex flex-wrap items-center gap-2 font-mono break-all">
+              {refundTxHash ? (
+                <>
+                  <span data-testid="refund-tx-hash-value">{refundTxHash}</span>
+                  <CopyButton
+                    value={refundTxHash}
+                    label="Copy refund tx hash"
+                  />
+                </>
+              ) : (
+                <span className="text-muted font-sans">None</span>
+              )}
+            </dd>
+            {refundTxHash && refundTxUrl && (
+              <a
+                href={refundTxUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-accent mt-1 inline-block font-semibold hover:underline"
+              >
+                View refund tx on Stellar Expert (new tab) ↗
+              </a>
+            )}
+          </div>
+        </div>
+      )}
 
       <div className="sm:col-span-2">
         <dt className="text-muted font-medium">Last chain sync (UTC)</dt>

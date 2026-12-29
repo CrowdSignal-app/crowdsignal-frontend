@@ -1,18 +1,12 @@
 import "server-only";
 
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createClient } from "@supabase/supabase-js";
 import { createSupabaseEscrowFundingStore } from "../../funding/server/store";
 import { FundingError } from "../../funding/shared";
-import type {
-  StoredChainTransaction,
-  UpsertFundTransactionInput,
-} from "../../funding/store-types";
+import type { StoredChainTransaction } from "../../funding/store-types";
 import { getServerWalletSecrets } from "../../wallet/server/supabase-admin";
-import type { RequestStatus, SubmissionStatus } from "../../types";
-import type {
-  SettlementStore,
-  StoredSubmissionSummary,
-} from "./store-types";
+import type { SubmissionStatus } from "../../types";
+import type { SettlementStore, StoredSubmissionSummary } from "./store-types";
 
 type SubmissionRow = {
   id: string;
@@ -149,22 +143,6 @@ export function createSupabaseSettlementStore(): SettlementStore {
         .update({ status })
         .eq("id", submissionId);
       if (error) throw persistenceFailure("Updating submission status");
-    },
-    async updateRequestStatus(
-      id: string,
-      patch: {
-        status?: RequestStatus;
-        payout_tx_hash?: string | null;
-        refund_tx_hash?: string | null;
-        selected_submission_id?: string | null;
-        last_synced_at?: string | null;
-      },
-    ): Promise<void> {
-      const { error } = await client.from("requests").update(patch).eq("id", id);
-      if (error) throw persistenceFailure("Updating request state");
-    },
-    upsertFundTransaction(values: UpsertFundTransactionInput) {
-      return base.upsertFundTransaction(values);
     },
   };
 }

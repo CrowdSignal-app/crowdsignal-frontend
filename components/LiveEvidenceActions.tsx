@@ -58,7 +58,8 @@ export function LiveEvidenceActions({
       )}
       <p className="text-muted text-xs">
         A photo or location pin is an evidence signal, not proof of truth or
-        physical presence. Payout and refund execution arrive in Milestone 9.
+        physical presence. The requester authorizes payout on-chain from the
+        review page after selecting a submission.
       </p>
     </div>
   );

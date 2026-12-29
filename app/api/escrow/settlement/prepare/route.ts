@@ -4,7 +4,7 @@ import {
   readAuthenticatedSettlementRequest,
   settlementErrorResponse,
 } from "@/lib/settlement/server/http";
-import { prepareSettlement, syncSettlement } from "@/lib/settlement/server/service";
+import { prepareSettlement } from "@/lib/settlement/server/service";
 import { createSupabaseSettlementStore } from "@/lib/settlement/server/store";
 
 export async function POST(request: Request): Promise<Response> {

@@ -500,8 +500,7 @@ async function findEventTxHashByRequestId(
       }
 
       const nextCursor =
-        typeof json.result.cursor === "string" &&
-        json.result.cursor.length > 0
+        typeof json.result.cursor === "string" && json.result.cursor.length > 0
           ? json.result.cursor
           : null;
       if (!nextCursor || nextCursor === cursor) return null;
@@ -559,8 +558,7 @@ async function buildPreparedSettlementXdr(
     );
   }
 
-  const firstOp = prepared.operations[0] as
-    { auth?: unknown[] } | undefined;
+  const firstOp = prepared.operations[0] as { auth?: unknown[] } | undefined;
   const feeValue = (prepared as unknown as { fee?: string | bigint }).fee;
   return {
     unsignedXdr: prepared.toXDR(),

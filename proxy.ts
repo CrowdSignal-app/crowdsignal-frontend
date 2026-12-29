@@ -48,6 +48,7 @@ export async function proxy(request: NextRequest) {
     parts[0] === "requests" &&
     parts.length === 3 &&
     (parts[2] === "submit" || parts[2] === "review");
+  const isReceiptPath = parts[0] === "receipts" && parts.length === 2;
 
   if (isDetailPath && id === "new") {
     return NextResponse.next();
@@ -57,7 +58,7 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  if ((isDetailPath || isEvidencePath) && isUuid(id)) {
+  if ((isDetailPath || isEvidencePath || isReceiptPath) && isUuid(id)) {
     const exists = await livePublicRequestExists(id);
     if (exists === true || exists === null) {
       return NextResponse.next();

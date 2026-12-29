@@ -4,43 +4,40 @@ import {
   jsonNoStore,
   readAuthenticatedFundingRequest,
 } from "../../funding/server/http";
-import { SettlementError, type SettlementErrorCode } from "../shared";
-
-const KNOWN_ERROR_CODES: ReadonlySet<string> = new Set<SettlementErrorCode>([
-  "invalid_request",
-  "invalid_json",
-  "payload_too_large",
-  "invalid_request_id",
-  "invalid_submission_id",
-  "invalid_tx_hash",
-  "unauthorized",
-  "session_expired",
-  "forbidden",
-  "not_found",
-  "contract_not_configured",
-  "reconciliation_required",
-  "settlement_in_progress",
-  "already_settled",
-  "expired_unpaid",
-  "not_expired",
-  "wrong_contributor",
-  "tx_hash_conflict",
-  "chain_read_failed",
-  "prepare_failed",
-  "persistence_error",
-  "network_unreachable",
-  "signing_failed",
-  "wrong_network",
-]);
+import {
+  KNOWN_SETTLEMENT_CODES,
+  SettlementError,
+  type SettlementErrorCode,
+} from "../shared";
 
 export async function readAuthenticatedSettlementRequest(
   request: Request,
-): Promise<{
-  walletAddress: string;
-  contractId: string;
-  body: Record<string, unknown>;
-} | Response> {
-  return readAuthenticatedFundingRequest(request);
+): Promise<
+  | {
+      walletAddress: string;
+      contractId: string;
+      body: Record<string, unknown>;
+    }
+  | Response
+> {
+  const auth = await readAuthenticatedFundingRequest(request);
+  if (!(auth instanceof Response)) return auth;
+  const payload = (await auth.json()) as {
+    error?: { code?: unknown; message?: unknown };
+  };
+  const rawCode = payload.error?.code;
+  const code: SettlementErrorCode =
+    typeof rawCode === "string" && KNOWN_SETTLEMENT_CODES.has(rawCode)
+      ? (rawCode as SettlementErrorCode)
+      : "invalid_request";
+  const message =
+    typeof payload.error?.message === "string" && payload.error.message
+      ? payload.error.message.replace(
+          /before funding/g,
+          "before settling escrow",
+        )
+      : "Verify your wallet session before settling escrow.";
+  throw new SettlementError(auth.status, code, message);
 }
 
 export function settlementErrorResponse(err: unknown): Response {
@@ -61,7 +58,7 @@ export function settlementErrorResponse(err: unknown): Response {
     typeof err === "object" &&
     "code" in err &&
     typeof (err as { code?: unknown }).code === "string" &&
-    KNOWN_ERROR_CODES.has((err as { code: string }).code)
+    KNOWN_SETTLEMENT_CODES.has((err as { code: string }).code)
   ) {
     const candidate = err as {
       code: SettlementErrorCode;

@@ -101,8 +101,9 @@ export default function LandingPage() {
           labelled LOCAL BROWSER DRAFT. Connect and verify a Stellar Testnet
           wallet from the header to sign in. Request creation and escrow funding
           on Stellar Testnet (Milestone 7) are live via Create request once your
-          wallet is verified; evidence submission persistence (Milestone 8) and
-          payout/refund (Milestone 9) are not enabled yet.
+          wallet is verified; evidence submission persistence (Milestone 8),
+          requester-authorized payout and expired refunds (Milestone 9) are live
+          on real funded requests.
         </p>
       </section>
 

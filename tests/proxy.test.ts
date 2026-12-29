@@ -65,7 +65,6 @@ describe("proxy 404 and pass-through rules", () => {
       "/requests/unknown",
       "/requests/new/submit",
       "/requests/new/review",
-      `/receipts/${UUID}`,
       `/requests/%E0%A4%A`,
     ]) {
       expect(isNotFoundRewrite(await proxy(req(path)))).toBe(true);
@@ -73,14 +72,15 @@ describe("proxy 404 and pass-through rules", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it("checks public RLS-visible existence for live UUID detail URLs", async () => {
+  it("checks public RLS-visible existence for live UUID detail and receipt URLs", async () => {
     const fetchSpy = vi.fn(async () => {
       return new Response(JSON.stringify([]), { status: 200 });
     });
     vi.stubGlobal("fetch", fetchSpy);
 
     expect(isNotFoundRewrite(await proxy(req(`/requests/${UUID}`)))).toBe(true);
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(isNotFoundRewrite(await proxy(req(`/receipts/${UUID}`)))).toBe(true);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
     const [url, init] = fetchSpy.mock.calls[0] as unknown as [
       string,
       { headers: Record<string, string> },
@@ -99,10 +99,11 @@ describe("proxy 404 and pass-through rules", () => {
       `/requests/${UUID}`,
       `/requests/${UUID}/submit`,
       `/requests/${UUID}/review`,
+      `/receipts/${UUID}`,
     ]) {
       expect(isNext(await proxy(req(path)))).toBe(true);
     }
-    expect(fetchSpy).toHaveBeenCalledTimes(3);
+    expect(fetchSpy).toHaveBeenCalledTimes(4);
   });
 
   it("rewrites live UUID submit and review to 404 when no public row exists", async () => {

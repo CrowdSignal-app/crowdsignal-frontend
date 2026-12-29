@@ -98,6 +98,7 @@ export interface LiveRequest {
   funding_tx_hash: string | null;
   payout_tx_hash: string | null;
   refund_tx_hash: string | null;
+  selected_submission_id?: string | null;
   evidence_guidance?: string | null;
   last_synced_at?: string | null;
 }

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useWallet } from "@/components/WalletProvider";
+import { SettlementControls } from "@/components/SettlementControls";
 import { SourceBadge } from "@/components/SourceBadge";
 import { StatusBadge } from "@/components/StatusBadge";
 import { FundingStatusLinks } from "@/components/FundingStatusLinks";
@@ -19,6 +20,7 @@ import {
   type FundingDraftInput,
   type FundingSyncResult,
 } from "@/lib/funding/shared";
+import type { SettlementSyncResult } from "@/lib/settlement/shared";
 import { FREIGHTER_INSTALL_URL } from "@/lib/wallet/constants";
 import { mapWalletError } from "@/lib/wallet/errors";
 import { PUBLIC_REQUEST_STATUSES, type RequestStatus } from "@/lib/types";
@@ -31,9 +33,13 @@ interface FundingControlsProps {
   initialContractId?: string | null;
   initialChainRequestId?: string | null;
   initialFundingTxHash?: string | null;
+  initialPayoutTxHash?: string | null;
+  initialRefundTxHash?: string | null;
+  initialExpiresAt?: string | null;
   initialLastSyncedAt?: string | null;
   autoReconcileOnMount?: boolean;
   onFinished?: (result: FundingSyncResult) => void;
+  onSettlementFinished?: (result: SettlementSyncResult) => void;
 }
 
 const STAGE_LABELS: Record<FundingProgressStage, string> = {
@@ -59,12 +65,21 @@ export function FundingControls({
   initialContractId = null,
   initialChainRequestId = null,
   initialFundingTxHash = null,
+  initialPayoutTxHash = null,
+  initialRefundTxHash = null,
+  initialExpiresAt = null,
   initialLastSyncedAt = null,
   autoReconcileOnMount = true,
   onFinished,
+  onSettlementFinished,
 }: FundingControlsProps) {
-  const { state, connect, verifySession, signTransactionWithWallet } =
-    useWallet();
+  const {
+    state,
+    connect,
+    verifySession,
+    signTransactionWithWallet,
+    expireSession,
+  } = useWallet();
   const sessionToken =
     state.session.status === "verified" ? state.session.token : null;
   const isTestnet = state.network?.isTestnet === true;
@@ -83,10 +98,12 @@ export function FundingControls({
   const inFlightRef = useRef(false);
   const pollGenRef = useRef(0);
   const onFinishedRef = useRef(onFinished);
+  const onSettlementFinishedRef = useRef(onSettlementFinished);
 
   useEffect(() => {
     onFinishedRef.current = onFinished;
-  }, [onFinished]);
+    onSettlementFinishedRef.current = onSettlementFinished;
+  }, [onFinished, onSettlementFinished]);
 
   const currentStatus: RequestStatus | null =
     result?.request.status ?? initialStatus ?? null;
@@ -303,8 +320,8 @@ export function FundingControls({
     result?.message ??
     (isConfirmedEscrow
       ? currentStatus === "EXPIRED"
-        ? "Escrow was funded on Stellar Testnet and its expiry has now passed. Expired refund payout arrives in Milestone 9."
-        : "Escrow is funded on-chain on Stellar Testnet and verified by the server. Evidence submission persistence arrives in Milestone 8; payout/refund in Milestone 9."
+        ? "Escrow was funded on Stellar Testnet and its expiry has now passed. An expired refund is available below."
+        : "Escrow is funded on-chain on Stellar Testnet and verified by the server. Evidence submission is open until expiry."
       : currentStatus === "FUNDING_PENDING"
         ? "Funding is pending chain confirmation. Reloading never resends a transaction; sync reconciles status from the chain."
         : currentStatus === "FUNDING_FAILED"
@@ -465,9 +482,34 @@ export function FundingControls({
       {NON_FUNDABLE_STATUSES.has(currentStatus ?? "DRAFT") && (
         <p className="text-muted text-xs">
           This request has moved past the funding stage; escrow funding actions
-          are disabled here. Payout/refund execution arrives in Milestone 9.
+          are disabled here.
         </p>
       )}
+
+      {activeRequestId &&
+        sessionToken &&
+        sessionWallet &&
+        (currentStatus === "EXPIRED" ||
+          currentStatus === "REFUND_PENDING" ||
+          currentStatus === "REFUND_FAILED" ||
+          currentStatus === "REFUNDED") && (
+          <SettlementControls
+            action="REFUND"
+            requestId={activeRequestId}
+            token={sessionToken}
+            sessionWallet={sessionWallet}
+            status={currentStatus}
+            expiresAt={result?.request.expires_at ?? initialExpiresAt ?? ""}
+            initialPayoutTxHash={
+              result?.request.payout_tx_hash ?? initialPayoutTxHash
+            }
+            initialRefundTxHash={
+              result?.request.refund_tx_hash ?? initialRefundTxHash
+            }
+            expireSession={expireSession}
+            onSettled={(res) => onSettlementFinishedRef.current?.(res)}
+          />
+        )}
 
       <div className="flex flex-wrap items-center gap-2 pt-1">
         {!isConfirmedEscrow &&
@@ -514,6 +556,10 @@ export function FundingControls({
         chainRequestId ||
         fundingTxHash ||
         candidateSubmittedTxHash ||
+        result?.request.payout_tx_hash ||
+        initialPayoutTxHash ||
+        result?.request.refund_tx_hash ||
+        initialRefundTxHash ||
         lastSyncedAt) && (
         <div className="border-border border-t pt-3">
           <FundingStatusLinks
@@ -521,6 +567,8 @@ export function FundingControls({
             chainRequestId={chainRequestId}
             fundingTxHash={fundingTxHash}
             submittedTxHash={candidateSubmittedTxHash}
+            payoutTxHash={result?.request.payout_tx_hash ?? initialPayoutTxHash}
+            refundTxHash={result?.request.refund_tx_hash ?? initialRefundTxHash}
             lastSyncedAt={lastSyncedAt}
           />
         </div>

@@ -1,7 +1,8 @@
 import { TransactionBuilder, rpc } from "@stellar/stellar-sdk";
 import { mapWalletError } from "../wallet/errors";
 import { TESTNET_NETWORK_PASSPHRASE } from "../wallet/constants";
-import { isTxHash, transactionHashFromXdr } from "../funding/shared";
+import { isTxHash } from "../funding/shared";
+import { transactionHashFromXdr } from "../funding/tx";
 import type { BroadcastOutcome } from "../funding/client";
 import {
   ESCROW_SETTLEMENT_PREPARE_PATH,
@@ -23,10 +24,7 @@ import {
 } from "./tx";
 
 export type SettlementProgressStage =
-  | "preparing"
-  | "signing"
-  | "broadcasting"
-  | "syncing";
+  "preparing" | "signing" | "broadcasting" | "syncing";
 
 export interface SettlementClientDeps {
   signTransaction: (
@@ -265,7 +263,11 @@ export async function runSettlementFlow(
     );
   }
   if (!isSettlementAction(input.action)) {
-    throw new SettlementError(400, "invalid_request", "Invalid settlement action.");
+    throw new SettlementError(
+      400,
+      "invalid_request",
+      "Invalid settlement action.",
+    );
   }
   const fetchFn = deps.fetchFn ?? fetch;
   deps.onProgress?.("preparing");
@@ -505,7 +507,10 @@ export async function runSettlementFlow(
     return pollForConfirmation(
       input.token,
       input,
-      { ...firstSync, message: `${broadcast.errorMessage} ${firstSync.message}` },
+      {
+        ...firstSync,
+        message: `${broadcast.errorMessage} ${firstSync.message}`,
+      },
       deps,
     );
   }

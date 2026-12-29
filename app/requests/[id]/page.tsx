@@ -191,10 +191,9 @@ async function RequestDetailsContent({
           </div>
           <p className="text-muted text-xs">
             These pages show DEMO DATA previews. Your own form drafts are saved
-            locally in this browser; wallet sign-in (Milestone 6), Testnet
-            escrow funding (Milestone 7), and live evidence submission
-            (Milestone 8) are available on real funded requests. On-chain payout
-            and refund arrive in Milestone 9.
+            locally in this browser; wallet sign-in, Testnet escrow funding,
+            live evidence submission, and requester-authorized payout or expired
+            refund are available on real funded requests.
           </p>
         </section>
       </div>
@@ -323,19 +322,30 @@ function LiveRequestDetails({
           Escrow &amp; chain status
         </h2>
         <p className="text-muted mt-1 text-sm">
-          Values below come from the Supabase row, which is marked OPEN with a
-          funding transaction hash only after the server verifies chain
-          confirmation and matching create_request parameters on Stellar
-          Testnet. Hashes are never invented.
+          Values below come from the Supabase row, updated only after the server
+          verifies chain confirmation and matching contract parameters on
+          Stellar Testnet. Hashes are never invented.
         </p>
         <div className="mt-4">
           <FundingStatusLinks
             contractId={request.contract_id}
             chainRequestId={request.chain_request_id}
             fundingTxHash={request.funding_tx_hash}
+            payoutTxHash={request.payout_tx_hash}
+            refundTxHash={request.refund_tx_hash}
             lastSyncedAt={request.last_synced_at ?? null}
           />
         </div>
+        {(request.status === "PAID" ||
+          request.status === "REFUNDED" ||
+          request.status === "EXPIRED") && (
+          <Link
+            href={`/receipts/${request.id}`}
+            className="text-accent mt-4 inline-block text-xs font-semibold hover:underline"
+          >
+            View settlement receipt →
+          </Link>
+        )}
         <dl className="mt-4 grid gap-3 text-xs sm:grid-cols-2">
           <div className="sm:col-span-2">
             <dt className="text-muted font-medium">Metadata hash</dt>

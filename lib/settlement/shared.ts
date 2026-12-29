@@ -105,7 +105,8 @@ export type SettlementOutcome =
 export interface SettlementSyncResult {
   outcome: SettlementOutcome;
   action: SettlementAction;
-  chainEscrowStatus: "FUNDED" | "PAID" | "REFUNDED" | "NOT_CREATED" | "MISMATCH";
+  chainEscrowStatus:
+    "FUNDED" | "PAID" | "REFUNDED" | "NOT_CREATED" | "MISMATCH";
   request: SettlementRowSnapshot;
   submittedTxHash: string | null;
   confirmedTxHash: string | null;
@@ -140,29 +141,30 @@ export interface RefundExpectation {
   chainRequestId: string;
 }
 
-export const KNOWN_SETTLEMENT_CODES: ReadonlySet<string> = new Set<SettlementErrorCode>([
-  "invalid_request",
-  "invalid_json",
-  "payload_too_large",
-  "invalid_request_id",
-  "invalid_submission_id",
-  "invalid_tx_hash",
-  "unauthorized",
-  "session_expired",
-  "forbidden",
-  "not_found",
-  "contract_not_configured",
-  "reconciliation_required",
-  "settlement_in_progress",
-  "already_settled",
-  "expired_unpaid",
-  "not_expired",
-  "wrong_contributor",
-  "tx_hash_conflict",
-  "chain_read_failed",
-  "prepare_failed",
-  "persistence_error",
-  "network_unreachable",
-  "signing_failed",
-  "wrong_network",
-]);
+export const KNOWN_SETTLEMENT_CODES: ReadonlySet<string> =
+  new Set<SettlementErrorCode>([
+    "invalid_request",
+    "invalid_json",
+    "payload_too_large",
+    "invalid_request_id",
+    "invalid_submission_id",
+    "invalid_tx_hash",
+    "unauthorized",
+    "session_expired",
+    "forbidden",
+    "not_found",
+    "contract_not_configured",
+    "reconciliation_required",
+    "settlement_in_progress",
+    "already_settled",
+    "expired_unpaid",
+    "not_expired",
+    "wrong_contributor",
+    "tx_hash_conflict",
+    "chain_read_failed",
+    "prepare_failed",
+    "persistence_error",
+    "network_unreachable",
+    "signing_failed",
+    "wrong_network",
+  ]);

@@ -89,7 +89,10 @@ function settlementOp(
   functionName: string,
 ): { ok: true; op: InvokeContractOp } | { ok: false; reason: string } {
   if (tx.source !== expected.sourceAddress) {
-    return { ok: false, reason: "Transaction source does not match requester." };
+    return {
+      ok: false,
+      reason: "Transaction source does not match requester.",
+    };
   }
   if (!Array.isArray(tx.operations) || tx.operations.length !== 1) {
     return {
@@ -131,15 +134,21 @@ export function verifyReleaseRewardTxEnvelope(
   if (!parsed.ok) return parsed;
   const checked = settlementOp(parsed.tx, expected, "release_reward");
   if (!checked.ok) return checked;
-  const args = checked.op.func?.invokeContract?.args ?? [];
-  if (args.length !== 2) {
+  const rawArgs = checked.op.func?.invokeContract?.args ?? [];
+  if (rawArgs.length !== 2) {
     return { ok: false, reason: "release_reward expects exactly 2 arguments." };
   }
-  const requestId = bytesArgToHex(args[0]);
+  let requestId: string | null = null;
+  let contributor: string | null = null;
+  try {
+    requestId = bytesArgToHex(scValToNative(rawArgs[0]));
+    contributor = addressArgToString(scValToNative(rawArgs[1]));
+  } catch {
+    return { ok: false, reason: "Could not decode release_reward arguments." };
+  }
   if (!requestId || requestId !== expected.chainRequestId.toLowerCase()) {
     return { ok: false, reason: "release_reward chain_request_id mismatch." };
   }
-  const contributor = addressArgToString(args[1]);
   if (!contributor || !isStellarAccountId(contributor)) {
     return { ok: false, reason: "release_reward contributor is invalid." };
   }
@@ -158,11 +167,16 @@ export function verifyRefundExpiredTxEnvelope(
   if (!parsed.ok) return parsed;
   const checked = settlementOp(parsed.tx, expected, "refund_expired");
   if (!checked.ok) return checked;
-  const args = checked.op.func?.invokeContract?.args ?? [];
-  if (args.length !== 1) {
+  const rawArgs = checked.op.func?.invokeContract?.args ?? [];
+  if (rawArgs.length !== 1) {
     return { ok: false, reason: "refund_expired expects exactly 1 argument." };
   }
-  const requestId = bytesArgToHex(args[0]);
+  let requestId: string | null = null;
+  try {
+    requestId = bytesArgToHex(scValToNative(rawArgs[0]));
+  } catch {
+    return { ok: false, reason: "Could not decode refund_expired arguments." };
+  }
   if (!requestId || requestId !== expected.chainRequestId.toLowerCase()) {
     return { ok: false, reason: "refund_expired chain_request_id mismatch." };
   }

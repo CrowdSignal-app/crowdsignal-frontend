@@ -224,7 +224,7 @@ export function WalletSessionPanel() {
         RLS-protected reads here. Escrow deployment &amp; Testnet funding (M7)
         are live and reconciled against the chain, and wallet-authenticated
         evidence submissions with private photo storage (M8) are enabled on
-        funded OPEN requests. On-chain payout/refund (M9) arrives next.
+        funded OPEN requests until expiry.
       </p>
     </section>
   );
@@ -426,8 +426,12 @@ function WalletRequestsList({
                   initialContractId={request.contract_id}
                   initialChainRequestId={request.chain_request_id}
                   initialFundingTxHash={request.funding_tx_hash}
+                  initialPayoutTxHash={request.payout_tx_hash}
+                  initialRefundTxHash={request.refund_tx_hash}
+                  initialExpiresAt={request.expires_at}
                   initialLastSyncedAt={request.last_synced_at ?? null}
                   onFinished={() => setAttempt((value) => value + 1)}
+                  onSettlementFinished={() => setAttempt((value) => value + 1)}
                 />
                 <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-2">
                   <SourceBadge kind="live" />
@@ -621,7 +625,7 @@ function WalletSubmissionsList({
                 </Link>
                 <span className="text-muted">
                   Private evidence is visible on the requester&apos;s review
-                  page; on-chain payout arrives in Milestone 9.
+                  page; payout is authorized there by the requester.
                 </span>
               </div>
             </li>

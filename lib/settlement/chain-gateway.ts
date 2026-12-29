@@ -1,4 +1,7 @@
-import type { EscrowChainGateway, TxLookupInfo } from "../funding/chain-gateway";
+import type {
+  EscrowChainGateway,
+  TxLookupInfo,
+} from "../funding/chain-gateway";
 import type { OnChainEscrowRecord } from "../funding/tx";
 
 export interface PreparedSettlementTx {

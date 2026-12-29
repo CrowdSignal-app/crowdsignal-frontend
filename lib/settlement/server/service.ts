@@ -331,11 +331,14 @@ async function resolvePayoutContributor(
   row: StoredRequestRow,
   chainContributor: string | null,
   submissionId?: string | null,
-): Promise<{ ok: true; submissionId: string; contributor: string } | {
-  ok: false;
-  code: "reconciliation_required" | "wrong_contributor";
-  message: string;
-}> {
+): Promise<
+  | { ok: true; submissionId: string; contributor: string }
+  | {
+      ok: false;
+      code: "reconciliation_required" | "wrong_contributor";
+      message: string;
+    }
+> {
   if (!chainContributor || !isSettlementAccount(chainContributor)) {
     return {
       ok: false,
@@ -444,8 +447,7 @@ async function syncCore(
   const targetStatus = action === "PAYOUT" ? "PAID" : "REFUNDED";
   const pendingStatus =
     action === "PAYOUT" ? "PAYOUT_PENDING" : "REFUND_PENDING";
-  const failedStatus =
-    action === "PAYOUT" ? "PAYOUT_FAILED" : "REFUND_FAILED";
+  const failedStatus = action === "PAYOUT" ? "PAYOUT_FAILED" : "REFUND_FAILED";
   const reopenStatus = action === "PAYOUT" ? "OPEN" : "EXPIRED";
 
   const baseResult = (
@@ -710,11 +712,7 @@ async function syncCore(
           row,
           deps.contractId,
           action === "PAYOUT"
-            ? await resolveExpectedContributor(
-                deps,
-                row,
-                options.submissionId,
-              )
+            ? await resolveExpectedContributor(deps, row, options.submissionId)
             : null,
         )
       : { ok: false as const, reason: "Envelope XDR unavailable." };
@@ -902,12 +900,21 @@ export async function prepareSettlement(
   });
   const refreshed = await deps.store.findRequestById(row.id);
   if (!refreshed) {
-    throw new SettlementError(500, "persistence_error", "Request row vanished.", {
-      requestId: row.id,
-    });
+    throw new SettlementError(
+      500,
+      "persistence_error",
+      "Request row vanished.",
+      {
+        requestId: row.id,
+      },
+    );
   }
 
-  if (preSync.outcome === "confirmed" && preSync.request.status === (parsed.action === "PAYOUT" ? "PAID" : "REFUNDED")) {
+  if (
+    preSync.outcome === "confirmed" &&
+    preSync.request.status ===
+      (parsed.action === "PAYOUT" ? "PAID" : "REFUNDED")
+  ) {
     return {
       mode: "already_settled",
       action: parsed.action,
@@ -922,26 +929,21 @@ export async function prepareSettlement(
     };
   }
   if (preSync.outcome === "pending") {
-    throw new SettlementError(
-      409,
-      "settlement_in_progress",
-      preSync.message,
-      { requestId: row.id },
-    );
+    throw new SettlementError(409, "settlement_in_progress", preSync.message, {
+      requestId: row.id,
+    });
   }
   if (preSync.outcome === "reconciliation_required") {
-    throw new SettlementError(
-      409,
-      "reconciliation_required",
-      preSync.message,
-      { requestId: row.id },
-    );
+    throw new SettlementError(409, "reconciliation_required", preSync.message, {
+      requestId: row.id,
+    });
   }
 
   const { expiresAtUnixSeconds } = expectedParams(refreshed);
   const ledgerNow =
     (await deps.chain.getLatestLedgerCloseTimeUnixSeconds()) ??
-    (deps.now?.() ?? defaultNowUnixSeconds());
+    deps.now?.() ??
+    defaultNowUnixSeconds();
 
   let contributor: string | null = null;
   if (parsed.action === "PAYOUT") {
@@ -1018,9 +1020,14 @@ export async function prepareSettlement(
           });
   } catch (err) {
     if (err instanceof FundingError) {
-      throw new SettlementError(err.status as 400 | 502, "prepare_failed", err.message, {
-        requestId: refreshed.id,
-      });
+      throw new SettlementError(
+        err.status as 400 | 502,
+        "prepare_failed",
+        err.message,
+        {
+          requestId: refreshed.id,
+        },
+      );
     }
     throw new SettlementError(
       502,
