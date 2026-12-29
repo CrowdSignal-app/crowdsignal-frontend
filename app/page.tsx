@@ -99,9 +99,10 @@ export default function LandingPage() {
           Public Supabase rows are labelled LIVE SUPABASE, preview fixtures are
           labelled DEMO DATA, and your own form drafts on this device are
           labelled LOCAL BROWSER DRAFT. Connect and verify a Stellar Testnet
-          wallet from the header to sign in. Request funding (Milestone 7) and
-          evidence submission (Milestone 8) are not enabled yet; no funds move
-          on-chain now.
+          wallet from the header to sign in. Request creation and escrow funding
+          on Stellar Testnet (Milestone 7) are live via Create request once your
+          wallet is verified; evidence submission persistence (Milestone 8) and
+          payout/refund (Milestone 9) are not enabled yet.
         </p>
       </section>
 

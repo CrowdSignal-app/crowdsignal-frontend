@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { CopyButton } from "@/components/CopyButton";
+import { FundingStatusLinks } from "@/components/FundingStatusLinks";
+import { LiveEvidenceActions } from "@/components/LiveEvidenceActions";
 import { LocalRequestDraftCard } from "@/components/LocalRequestDraftCard";
 import { SourceBadge } from "@/components/SourceBadge";
 import { ErrorState, LoadingState } from "@/components/StatePanels";
@@ -189,9 +191,10 @@ async function RequestDetailsContent({
           </div>
           <p className="text-muted text-xs">
             These pages show DEMO DATA previews. Your own form drafts are saved
-            locally in this browser; wallet integration arrives in Milestone 6,
-            escrow funding in Milestone 7, evidence persistence in Milestone 8,
-            and on-chain payout in Milestone 9.
+            locally in this browser; wallet sign-in (Milestone 6), Testnet
+            escrow funding (Milestone 7), and live evidence submission
+            (Milestone 8) are available on real funded requests. On-chain payout
+            and refund arrive in Milestone 9.
           </p>
         </section>
       </div>
@@ -202,7 +205,7 @@ async function RequestDetailsContent({
     notFound();
   }
 
-  const { request, error } = await loadLiveRequestById(id);
+  const { request, canSubmit, error } = await loadLiveRequestById(id);
   if (error) {
     return (
       <div className="mx-auto max-w-3xl space-y-4">
@@ -215,10 +218,16 @@ async function RequestDetailsContent({
   }
   if (!request) notFound();
 
-  return <LiveRequestDetails request={request} />;
+  return <LiveRequestDetails request={request} canSubmit={canSubmit} />;
 }
 
-function LiveRequestDetails({ request }: { request: LiveRequest }) {
+function LiveRequestDetails({
+  request,
+  canSubmit,
+}: {
+  request: LiveRequest;
+  canSubmit: boolean;
+}) {
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <div className="text-muted flex flex-wrap items-center gap-2 text-sm">
@@ -274,6 +283,16 @@ function LiveRequestDetails({ request }: { request: LiveRequest }) {
               {request.location_description || "None provided"}
             </dd>
           </div>
+          {request.evidence_guidance && (
+            <div className="sm:col-span-2">
+              <dt className="text-muted text-xs font-medium">
+                Evidence guidance
+              </dt>
+              <dd className="text-foreground mt-1 text-sm">
+                {request.evidence_guidance}
+              </dd>
+            </div>
+          )}
           <div className="sm:col-span-2">
             <dt className="text-muted text-xs font-medium">
               Requester public key
@@ -304,44 +323,29 @@ function LiveRequestDetails({ request }: { request: LiveRequest }) {
           Escrow &amp; chain status
         </h2>
         <p className="text-muted mt-1 text-sm">
-          Values below come directly from the Supabase row. Missing contract
-          addresses or transaction hashes are never invented.
+          Values below come from the Supabase row, which is marked OPEN with a
+          funding transaction hash only after the server verifies chain
+          confirmation and matching create_request parameters on Stellar
+          Testnet. Hashes are never invented.
         </p>
-        <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-2">
-          <div>
-            <dt className="text-muted text-xs font-medium">Chain request ID</dt>
-            <dd className="text-foreground mt-1 font-mono text-xs break-all">
-              {request.chain_request_id ?? "Not assigned"}
+        <div className="mt-4">
+          <FundingStatusLinks
+            contractId={request.contract_id}
+            chainRequestId={request.chain_request_id}
+            fundingTxHash={request.funding_tx_hash}
+            lastSyncedAt={request.last_synced_at ?? null}
+          />
+        </div>
+        <dl className="mt-4 grid gap-3 text-xs sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <dt className="text-muted font-medium">Metadata hash</dt>
+            <dd className="text-foreground mt-0.5 flex flex-wrap items-center gap-2 font-mono break-all">
+              <span>{request.metadata_hash}</span>
+              <CopyButton
+                value={request.metadata_hash}
+                label="Copy metadata hash"
+              />
             </dd>
-          </div>
-          <div>
-            <dt className="text-muted text-xs font-medium">Metadata hash</dt>
-            <dd className="text-foreground mt-1 font-mono text-xs break-all">
-              {request.metadata_hash}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-muted text-xs font-medium">Contract ID</dt>
-            <dd className="text-foreground mt-1 font-mono text-xs break-all">
-              {request.contract_id ??
-                "Not linked to a deployed escrow contract yet (Milestone 7)"}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-muted text-xs font-medium">
-              Funding transaction
-            </dt>
-            <dd className="text-foreground mt-1 font-mono text-xs break-all">
-              {request.funding_tx_hash ?? "No funding transaction recorded"}
-            </dd>
-            {request.funding_tx_hash && (
-              <a
-                href={`https://stellar.expert/explorer/testnet/tx/${request.funding_tx_hash}`}
-                className="text-accent mt-1 inline-block text-xs font-semibold underline"
-              >
-                View on Stellar Testnet explorer
-              </a>
-            )}
           </div>
         </dl>
       </section>
@@ -363,12 +367,13 @@ function LiveRequestDetails({ request }: { request: LiveRequest }) {
           <code>submissions_read_own_or_requester</code>). It is never exposed
           on an anonymous public page.
         </p>
-        <p className="text-muted mt-2 text-xs">
-          Browser evidence forms for live database rows are enabled once wallet
-          sign-in (Milestone 6) and evidence upload/persistence (Milestone 8)
-          are implemented. Use the demo fixture IDs above to preview those UI
-          flows today.
-        </p>
+        <div className="mt-4">
+          <LiveEvidenceActions
+            requestId={request.id}
+            requesterWallet={request.requester_wallet}
+            canSubmit={canSubmit}
+          />
+        </div>
       </section>
     </div>
   );

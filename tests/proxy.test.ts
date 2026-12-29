@@ -58,13 +58,13 @@ describe("proxy 404 and pass-through rules", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it("rewrites unknown non-UUID IDs and non-demo submit/review/receipt routes to 404", async () => {
+  it("rewrites unknown non-UUID IDs and non-demo receipt routes to 404", async () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);
     for (const path of [
       "/requests/unknown",
-      `/requests/${UUID}/submit`,
-      `/requests/${UUID}/review`,
+      "/requests/new/submit",
+      "/requests/new/review",
       `/receipts/${UUID}`,
       `/requests/%E0%A4%A`,
     ]) {
@@ -90,15 +90,32 @@ describe("proxy 404 and pass-through rules", () => {
     expect(init.headers.Authorization).toBe(`Bearer ${ANON_KEY}`);
   });
 
-  it("passes through live UUID detail when a public row exists", async () => {
+  it("passes through live UUID detail, submit, and review when a public row exists", async () => {
+    const fetchSpy = vi.fn(
+      async () => new Response(JSON.stringify([{ id: UUID }]), { status: 200 }),
+    );
+    vi.stubGlobal("fetch", fetchSpy);
+    for (const path of [
+      `/requests/${UUID}`,
+      `/requests/${UUID}/submit`,
+      `/requests/${UUID}/review`,
+    ]) {
+      expect(isNext(await proxy(req(path)))).toBe(true);
+    }
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
+  });
+
+  it("rewrites live UUID submit and review to 404 when no public row exists", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(
-        async () =>
-          new Response(JSON.stringify([{ id: UUID }]), { status: 200 }),
-      ),
+      vi.fn(async () => new Response(JSON.stringify([]), { status: 200 })),
     );
-    expect(isNext(await proxy(req(`/requests/${UUID}`)))).toBe(true);
+    expect(
+      isNotFoundRewrite(await proxy(req(`/requests/${UUID}/submit`))),
+    ).toBe(true);
+    expect(
+      isNotFoundRewrite(await proxy(req(`/requests/${UUID}/review`))),
+    ).toBe(true);
   });
 
   it("lets page render an honest error state (not fake 404) on transient Supabase failure", async () => {

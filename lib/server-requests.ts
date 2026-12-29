@@ -61,12 +61,19 @@ export async function loadDemoSubmissions(
 
 export async function loadLiveRequestById(id: string): Promise<{
   request: LiveRequest | null;
+  canSubmit: boolean;
   error: string | null;
 }> {
   await connection();
   const result = await fetchPublicRequestById(id);
+  const now = Date.now();
+  const request = result.ok ? result.data : null;
   return {
-    request: result.ok ? result.data : null,
+    request,
+    canSubmit:
+      request !== null &&
+      request.status === "OPEN" &&
+      Date.parse(request.expires_at) > now,
     error: result.ok ? null : result.error,
   };
 }

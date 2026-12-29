@@ -237,7 +237,7 @@ export function FeedView({
                   }
                   description={
                     liveRequests.length === 0
-                      ? "Live database reads are working. Wallet connection and verification are live in the header (Milestone 6); creating funded requests on-chain arrives in Milestone 7. DRAFT rows and private evidence are never exposed publicly."
+                      ? "Live database reads are working. Create and fund a request on Stellar Testnet from /requests/new with a verified wallet — rows appear here publicly only once escrow funding is confirmed on-chain. DRAFT and FUNDING_PENDING rows and private evidence are never exposed publicly."
                       : "Try a different search term, status, or source filter."
                   }
                 />

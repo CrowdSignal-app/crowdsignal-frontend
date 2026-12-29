@@ -4,13 +4,17 @@ Next.js (App Router) + TypeScript + Tailwind frontend for **CrowdSignal**:
 pay for timely, evidence-backed local information, with rewards held and
 released through a Soroban escrow contract on **Stellar Testnet**.
 
-> **Status:** Milestone 6 wallet integration implemented (pending milestone gate approval; Milestone 5 approved).
+> **Status:** Milestone 8 live evidence submission & private review implemented (pending milestone gate approval; Milestone 7 approved).
 > Wallet connect/disconnect, Testnet enforcement, SEP-53 challenge verification,
-> short-lived wallet-auth Supabase JWT sessions (in-memory only), and RLS-scoped
-> wallet request/submission reads on `/dashboard` are live. Public UI still uses
-> three visibly labelled data origins: **`LIVE SUPABASE`**, **`DEMO DATA`**, and
-> **`LOCAL BROWSER DRAFT`**. Escrow deployment/funding (M7), live DB submission
-> writes and private evidence storage (M8), and on-chain payout/refund (M9) are
+> short-lived wallet-auth Supabase JWT sessions (in-memory only), RLS-scoped
+> wallet request/submission reads, and live evidence submission/private photo
+> review are live. Testnet escrow contract
+> `CDP5TLT7KDQX74OM2KFPR2DLCP3QK2ASPK6O4P4GZISPGTAOM27YYFF5` is deployed and
+> initialized; request creation & funding persists to Supabase via
+> server-verified `service_role` routes and marks a request `OPEN` only after
+> on-chain confirmation with matching `create_request` envelope parameters.
+> Public UI still uses three visibly labelled data origins: **`LIVE SUPABASE`**,
+> **`DEMO DATA`**, and **`LOCAL BROWSER DRAFT`**. On-chain payout/refund (M9) is
 > **not** wired up yet — those controls remain disabled and labelled.
 
 ## Prerequisites
@@ -34,22 +38,22 @@ cd ../crowdsignal-backend && supabase status -o env   # source of local API URL,
 
 Environment variables:
 
-| Variable                         | Exposure     | Purpose                                                                                                            |
-| -------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------ |
-| `NEXT_PUBLIC_SUPABASE_URL`       | Browser-safe | Local Supabase API URL (`http://127.0.0.1:54421` in `crowdsignal-backend`)                                         |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY`  | Browser-safe | Public anon key — used for public RLS reads; never put the service-role key here                                   |
-| `NEXT_PUBLIC_STELLAR_NETWORK`    | Browser-safe | `TESTNET`                                                                                                          |
-| `NEXT_PUBLIC_SOROBAN_RPC_URL`    | Browser-safe | Testnet Soroban RPC URL                                                                                            |
-| `NEXT_PUBLIC_HORIZON_URL`        | Browser-safe | Testnet Horizon URL                                                                                                |
-| `NEXT_PUBLIC_ESCROW_CONTRACT_ID` | Browser-safe | Leave blank until Milestone 7 deployment                                                                           |
-| `NEXT_PUBLIC_NATIVE_XLM_SAC`     | Browser-safe | Native XLM Stellar Asset Contract ID on Testnet                                                                    |
-| `SUPABASE_URL`                   | **Server**   | Supabase URL for server-only admin client (defaults to `NEXT_PUBLIC_SUPABASE_URL` if omitted)                      |
-| `SUPABASE_SERVICE_ROLE_KEY`      | **Server**   | Inserts/consumes `wallet_auth_challenges` (RLS grants this table **only** to `service_role`)                       |
-| `SUPABASE_JWT_SECRET`            | **Server**   | Local Supabase `JWT_SECRET` — signs 15-minute HS256 wallet JWTs that PostgREST `current_wallet_address()` verifies |
+| Variable                         | Exposure     | Purpose                                                                                                                                                                      |
+| -------------------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_URL`       | Browser-safe | Local Supabase API URL (`http://127.0.0.1:54421` in `crowdsignal-backend`)                                                                                                   |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY`  | Browser-safe | Public anon key — used for public RLS reads; never put the service-role key here                                                                                             |
+| `NEXT_PUBLIC_STELLAR_NETWORK`    | Browser-safe | `TESTNET`                                                                                                                                                                    |
+| `NEXT_PUBLIC_SOROBAN_RPC_URL`    | Browser-safe | Testnet Soroban RPC URL                                                                                                                                                      |
+| `NEXT_PUBLIC_HORIZON_URL`        | Browser-safe | Testnet Horizon URL                                                                                                                                                          |
+| `NEXT_PUBLIC_ESCROW_CONTRACT_ID` | Browser-safe | Deployed Testnet escrow contract ID (`CDP5TLT7KDQX74OM2KFPR2DLCP3QK2ASPK6O4P4GZISPGTAOM27YYFF5` in M7)                                                                       |
+| `NEXT_PUBLIC_NATIVE_XLM_SAC`     | Browser-safe | Native XLM Stellar Asset Contract ID on Testnet                                                                                                                              |
+| `SUPABASE_URL`                   | **Server**   | Supabase URL for server-only admin client (defaults to `NEXT_PUBLIC_SUPABASE_URL` if omitted)                                                                                |
+| `SUPABASE_SERVICE_ROLE_KEY`      | **Server**   | `wallet_auth_challenges` writes, server-verified escrow funding/chain-confirmed `requests` + `chain_transactions` updates, and private `evidence` bucket uploads/signed URLs |
+| `SUPABASE_JWT_SECRET`            | **Server**   | Local Supabase `JWT_SECRET` — signs 15-minute HS256 wallet JWTs that PostgREST `current_wallet_address()` verifies                                                           |
 
-Server-only keys are read exclusively inside `lib/wallet/server/*.ts` (all marked
-`import "server-only"`) by the Route Handlers `/api/auth/wallet/challenge` and
-`/api/auth/wallet/verify`. They are **never** prefixed with `NEXT_PUBLIC_`, never
+Server-only keys are read exclusively inside `server-only` modules
+(`lib/wallet/server/*.ts`, `lib/funding/server/*.ts`, `lib/submissions/server/*.ts`)
+by Route Handlers. They are **never** prefixed with `NEXT_PUBLIC_`, never
 returned in API responses, and never bundled into client JS. Never commit `.env.local`.
 
 ## Milestone 6 wallet auth & security model
@@ -101,10 +105,13 @@ returned in API responses, and never bundled into client JS. Never commit `.env.
     Freighter ignores `DISCONNECT` (SDK 2s timeout). The UI distinguishes both:
     when not confirmed by the extension it states that local session state was
     cleared and shows how to disconnect site access in the extension's settings.
-  - `signTransaction` is implemented for M7 readiness (re-checks live network
-    passphrase is Testnet and active account matches before calling Freighter;
-    returns signed XDR only — **never** broadcasts). UI buttons for funding/payout
-    stay disabled until M7/M9.
+  - `signTransaction` re-checks live network passphrase is Testnet and active
+    account matches before calling Freighter; returns signed XDR only. Funding
+    UI (`/requests/new` review step and `/dashboard` wallet request cards) signs
+    via this adapter, broadcasts to Soroban RPC, and reconciles via
+    `/api/escrow/funding/sync` (retry/reload reuses `request_id` and never builds
+    a second funding tx once escrow is funded). Payout/refund UI stays disabled
+    until M9.
 
 ## Commands
 
@@ -127,8 +134,9 @@ returned in API responses, and never bundled into client JS. Never commit `.env.
   and `cache: "no-store"`) and the feed also has a browser "Refresh live rows"
   button. Live rows show their real DB fields; `contract_id`, chain hashes, and
   tx hashes are rendered as "not set" when `NULL` and never invented. Live UUID
-  detail pages do not link to demo `/submit`, `/review`, or `/receipts` routes
-  (private evidence reads require a wallet-authenticated session per RLS — M6/M8).
+  detail pages link to `/submit` and `/review` for live evidence flows;
+  `/receipts/[id]` remains demo-only until M9. Private evidence reads require a
+  wallet-authenticated session per RLS.
 - **`DEMO DATA`** — Seeded fixtures (`lib/demo-data.ts`) with IDs starting with
   `demo-`. Timestamps are computed relative to request time so relative ages and
   open/expired states stay realistic. `chain_request_id`, `metadata_hash`,
@@ -160,15 +168,17 @@ document and RSC requests, while keeping the browser URL unchanged:
 
 - Static `/requests/new` and all four known demo IDs (on detail, `/submit`,
   `/review`, and `/receipts/[id]`) pass through without network calls.
-- Live UUIDs on `/requests/<uuid>` (detail only) are checked against public
-  RLS-visible rows in Supabase (4s timeout). Confirmed missing or non-public rows
-  (e.g. `DRAFT` rows invisible to anon) are rewritten to `/_not-found` via an
-  internal unmapped path (`/__crowdsignal-404`) with status `404` so Next's native
-  `not-found.tsx` renders with a real 404 status. Transient Supabase/network
-  errors pass through so the page's `error.tsx` boundary handles them honestly
-  instead of reporting a false 404.
-- Unknown slugs, non-UUID IDs, non-demo IDs on `/submit` or `/review`, non-demo
-  receipt IDs, and malformed percent-encoded IDs rewrite to `/_not-found` (status 404) without querying Supabase.
+- Live UUIDs on `/requests/<uuid>`, `/requests/<uuid>/submit`, and
+  `/requests/<uuid>/review` are checked against public RLS-visible rows in
+  Supabase (4s timeout). Confirmed missing or non-public rows (e.g. `DRAFT` rows
+  invisible to anon) are rewritten to `/_not-found` via an internal unmapped path
+  (`/__crowdsignal-404`) with status `404` so Next's native `not-found.tsx`
+  renders with a real 404 status. Transient Supabase/network errors pass through
+  so the page's `error.tsx` boundary handles them honestly instead of reporting a
+  false 404.
+- Unknown slugs, non-UUID IDs, non-demo receipt IDs, and malformed
+  percent-encoded IDs rewrite to `/_not-found` (status 404) without querying
+  Supabase.
 - Pages also call `notFound()` as defence in depth; `app/not-found.tsx` renders
   `<h1>Page not found</h1>`.
 
@@ -195,16 +205,36 @@ document and RSC requests, while keeping the browser URL unchanged:
    whether the extension confirmed site-level disconnect. Two-wallet isolation:
    wallet B never sees wallet A's private `DRAFT` rows (verified via RLS).
 
+### M8 live evidence checks (requires a verified Testnet wallet session)
+
+1. On a live `OPEN` request (`LIVE SUPABASE`), click **Submit evidence**; verify
+   wallet session (15-min JWT kept in memory only). Text-only submissions persist
+   to `submissions` with server-generated `submitted_at` and `status = SUBMITTED`.
+2. Add an optional JPEG/PNG/WebP photo (<= 5 MB, signature checked client and
+   server). It is uploaded to the private `evidence` bucket at
+   `evidence/<submission_uuid>/<random_uuid>.<ext>`; the browser never receives a
+   public URL. Short-lived signed URLs (60s) are minted server-side only for
+   RLS-authorized wallets.
+3. Duplicate submissions from the same wallet, submissions by the requester, or
+   submissions to expired/closed requests are rejected by both the service and
+   Postgres RLS. Rejected photos do not leave orphan submissions or storage
+   objects.
+4. As the requester, open `/requests/<uuid>/review` after verifying your wallet:
+   only submissions for your own request appear, with private photo previews and
+   a **Refresh evidence** control. Unrelated wallets see no submissions.
+5. On-chain payout/refund remains disabled and labelled; selection is not yet
+   persisted (M9).
+
 ### All routes
 
 | Route                                      | What to check                                                                                                                                                                                                                               |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `/`                                        | Landing page, how-it-works, live or demo preview cards, links to feed/create; wallet connect controls in header.                                                                                                                            |
 | `/requests`                                | Separate `Live Supabase` and `DEMO DATA` sections, source/status/category/reward/search filters, sort, empty state, clear filters, browser "Refresh live rows" button, filter persistence across reload.                                    |
-| `/requests/[id]`                           | Demo IDs show `DEMO DATA` and local draft card; live UUIDs show `LIVE SUPABASE` with real DB fields and honest private-evidence RLS note.                                                                                                   |
+| `/requests/[id]`                           | Demo IDs show `DEMO DATA` and local draft card; live UUIDs show `LIVE SUPABASE` with real DB fields, evidence summary, and role-aware links to live submit/review.                                                                          |
 | `/requests/new`                            | HTTP 200, create form validation (XLM stroops, 30-day expiry, lat/lng pairing, optional geolocation), `LOCAL BROWSER DRAFT` autosave + Discard, review preview, disabled fund step.                                                         |
-| `/requests/[id]/submit`                    | Demo IDs only (others 404). Text-only allowed, optional file checked by MIME/extension/size/signature, IndexedDB photo persistence across reload, optional geolocation with Remove location, local draft autosave/discard, review preview.  |
-| `/requests/[id]/review`                    | Demo IDs only (others 404). Evidence review list, persisted radio selection, payout confirmation preview with disabled on-chain button.                                                                                                     |
+| `/requests/[id]/submit`                    | Demo IDs use local draft + preview; live UUIDs submit validated text/photos via `/api/submissions` with a verified wallet session and show a real confirmation + private evidence preview.                                                  |
+| `/requests/[id]/review`                    | Demo IDs use local persisted selection preview; live UUIDs render RLS-scoped submissions and 60s signed evidence photos with refresh, while on-chain payout stays disabled.                                                                 |
 | `/dashboard`                               | Wallet session card (connect, public key + copy, network, verify/disconnect, expiry), `WalletRequestsPanel` / `WalletSubmissionsPanel` reading wallet's own RLS rows when verified, `sessionStorage` tabs, `LocalDraftsPanel`, demo panels. |
 | `/receipts/[id]`                           | Demo IDs only. Receipt preview marked `DEMO DATA` non-final, copy button, disabled refund action.                                                                                                                                           |
 | Non-existent path (e.g. `/nope`)           | Returns HTTP 404 with `not-found.tsx` UI.                                                                                                                                                                                                   |

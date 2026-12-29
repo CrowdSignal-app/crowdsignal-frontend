@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useWallet } from "./WalletProvider";
 import { CopyButton } from "./CopyButton";
+import { FundingControls } from "./FundingControls";
 import { SourceBadge } from "./SourceBadge";
 import { StatusBadge } from "./StatusBadge";
 import { shortenAddress, formatDateTime, formatXlm } from "@/lib/format";
@@ -220,9 +221,10 @@ export function WalletSessionPanel() {
       </p>
       <p className="text-muted mt-2 text-xs">
         Milestone scope: connecting a wallet proves identity and unlocks
-        RLS-protected reads here. Escrow deployment &amp; funding (M7), Supabase
-        submission writes &amp; evidence uploads (M8), and on-chain
-        payout/refund (M9) are not enabled yet.
+        RLS-protected reads here. Escrow deployment &amp; Testnet funding (M7)
+        are live and reconciled against the chain, and wallet-authenticated
+        evidence submissions with private photo storage (M8) are enabled on
+        funded OPEN requests. On-chain payout/refund (M9) arrives next.
       </p>
     </section>
   );
@@ -287,7 +289,7 @@ export function WalletRequestsPanel() {
     return (
       <SignInRequiredCard
         feature="Your Supabase requests require wallet verification"
-        detail="Connect your Freighter wallet and verify ownership on Stellar Testnet to read requests where you are the requester, including rows RLS hides from anonymous visitors (such as DRAFT). Wallet-owned Supabase creation and escrow funding arrive in Milestone 7."
+        detail="Connect your Freighter wallet and verify ownership on Stellar Testnet to read requests where you are the requester (including rows RLS hides from anonymous visitors, such as DRAFT and FUNDING_PENDING), reconcile funding status, and fund escrow on-chain."
       />
     );
   }
@@ -378,9 +380,14 @@ function WalletRequestsList({
             No Supabase requests belong to this wallet yet
           </p>
           <p className="text-muted mt-1 text-xs">
-            Live on-chain request creation and funding arrive in Milestone 7.
+            <Link
+              href="/requests/new"
+              className="text-accent font-semibold hover:underline"
+            >
+              Create and fund a request on Stellar Testnet →
+            </Link>{" "}
             Items under <code>LOCAL BROWSER DRAFT</code> above are saved only in
-            this browser and are not Supabase rows.
+            this browser and are not Supabase rows or funded requests.
           </p>
         </div>
       ) : (
@@ -392,6 +399,7 @@ function WalletRequestsList({
             return (
               <li
                 key={request.id}
+                data-request-id={request.id}
                 className="border-border bg-surface flex flex-col gap-2 rounded-xl border p-4"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -410,6 +418,17 @@ function WalletRequestsList({
                   {request.place_name} · {formatXlm(request.reward_stroops)} ·
                   expires {formatDateTime(request.expires_at)}
                 </p>
+                <FundingControls
+                  key={`${request.id}:${request.status}`}
+                  mode="request"
+                  requestId={request.id}
+                  initialStatus={request.status}
+                  initialContractId={request.contract_id}
+                  initialChainRequestId={request.chain_request_id}
+                  initialFundingTxHash={request.funding_tx_hash}
+                  initialLastSyncedAt={request.last_synced_at ?? null}
+                  onFinished={() => setAttempt((value) => value + 1)}
+                />
                 <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-2">
                   <SourceBadge kind="live" />
                   {publiclyReadable ? (
@@ -443,7 +462,7 @@ export function WalletSubmissionsPanel() {
     return (
       <SignInRequiredCard
         feature="Your Supabase submissions require wallet verification"
-        detail="Connect and verify a wallet on Stellar Testnet to read submissions your wallet contributed or is allowed to read via RLS. Submitting and persisting new evidence to Supabase arrives in Milestone 8."
+        detail="Connect and verify a wallet on Stellar Testnet to read submissions your wallet contributed or is allowed to read via RLS. Funded OPEN requests accept new evidence submissions from separate contributor wallets."
       />
     );
   }
@@ -551,10 +570,10 @@ function WalletSubmissionsList({
             No Supabase submissions for this wallet yet
           </p>
           <p className="text-muted mt-1 text-xs">
-            Evidence submission persistence to Supabase and private storage
-            uploads arrive in Milestone 8. Local browser submission previews are
-            listed under <code>LOCAL BROWSER DRAFT</code> and are not stored in
-            Supabase.
+            Open a funded request from the public feed and submit evidence with
+            your verified wallet to persist a submission here. Local browser
+            submission previews are listed under{" "}
+            <code>LOCAL BROWSER DRAFT</code> and are not stored in Supabase.
           </p>
         </div>
       ) : (
@@ -593,10 +612,18 @@ function WalletSubmissionsList({
                   ? "Location shared with requester"
                   : "No location shared"}
               </p>
-              <p className="text-muted mt-2 text-[11px]">
-                Live review selection, private evidence file display, and payout
-                actions are not wired up yet (Milestones 8–9).
-              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-3 text-[11px]">
+                <Link
+                  href={`/requests/${submission.request_id}`}
+                  className="text-accent font-semibold hover:underline"
+                >
+                  View request →
+                </Link>
+                <span className="text-muted">
+                  Private evidence is visible on the requester&apos;s review
+                  page; on-chain payout arrives in Milestone 9.
+                </span>
+              </div>
             </li>
           ))}
         </ul>

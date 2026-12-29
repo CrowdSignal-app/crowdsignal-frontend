@@ -198,8 +198,9 @@ export function LocalDraftsPanel({
                   </Link>
                 ) : (
                   <span className="text-muted font-normal">
-                    (Live request detail and evidence flows arrive in Milestones
-                    7–8)
+                    (Live evidence submission persistence arrives in Milestone
+                    8; fund a request from /requests/new to give it a public
+                    page)
                   </span>
                 )}
                 <button

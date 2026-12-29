@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
@@ -9,7 +10,15 @@ import {
 } from "@/hooks/use-storage-value";
 import { Field, INPUT_CLASS } from "@/components/Field";
 import { SourceBadge } from "@/components/SourceBadge";
+import { WalletControls } from "@/components/WalletControls";
+import { useWallet } from "@/components/WalletProvider";
 import { formatDateTime } from "@/lib/format";
+import { submitEvidence } from "@/lib/submissions/client";
+import {
+  SubmissionApiError,
+  type EvidenceView,
+} from "@/lib/submissions/shared";
+import type { SubmissionCreatedResult } from "@/lib/submissions/service";
 import {
   deleteDraftPhoto,
   hasSubmissionDraftContent,
@@ -76,10 +85,13 @@ function fieldsFromDraft(
 export function SubmissionForm({
   requestId,
   requestTitle,
+  live = false,
 }: {
   requestId: string;
   requestTitle: string;
+  live?: boolean;
 }) {
+  const wallet = useWallet();
   const draftKey = submissionDraftKey(requestId);
   const rawDraft = useStorageValue(draftKey, "local");
   const storedDraft = useMemo(
@@ -106,6 +118,11 @@ export function SubmissionForm({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [review, setReview] = useState<ValidatedSubmission | null>(null);
   const [storageNotice, setStorageNotice] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+  const [confirmed, setConfirmed] = useState<SubmissionCreatedResult | null>(
+    null,
+  );
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -310,10 +327,52 @@ export function SubmissionForm({
     });
     if (result.ok) {
       setErrors({});
+      setSubmitError("");
       setReview(result.value);
     } else {
       setErrors(result.errors);
       setReview(null);
+    }
+  }
+
+  async function handleLiveSubmit() {
+    if (!review || !live || submitting) return;
+    const { state, expireSession } = wallet;
+    if (state.session.status !== "verified") {
+      setSubmitError(
+        "Connect and verify your Stellar Testnet wallet before submitting evidence.",
+      );
+      return;
+    }
+    setSubmitting(true);
+    setSubmitError("");
+    try {
+      const result = await submitEvidence({
+        token: state.session.token,
+        requestId,
+        fields: review,
+      });
+      removeStorageAndNotify(draftKey, "local");
+      void deleteDraftPhoto(draftKey);
+      setConfirmed(result);
+      setReview(null);
+      setFile(null);
+      setSessionFields(EMPTY_FIELDS);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    } catch (err) {
+      if (
+        err instanceof SubmissionApiError &&
+        (err.status === 401 || err.code === "session_expired")
+      ) {
+        expireSession(
+          "Your wallet session expired or was rejected. Verify your wallet to submit evidence.",
+        );
+      }
+      setSubmitError(
+        err instanceof Error ? err.message : "Evidence submission failed.",
+      );
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -360,6 +419,75 @@ export function SubmissionForm({
       )}
     </div>
   );
+
+  if (confirmed && live) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-6">
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-foreground text-2xl font-bold">
+            Evidence submitted
+          </h1>
+          <SourceBadge kind="live" />
+        </div>
+        <p className="text-muted text-sm">
+          Saved for{" "}
+          <span className="text-foreground font-medium">{requestTitle}</span>.
+          Your local browser draft was cleared after confirmation.
+        </p>
+        <dl className="divide-border border-border bg-surface divide-y rounded-xl border px-5">
+          <div className="grid gap-1 py-3 sm:grid-cols-3">
+            <dt className="text-muted text-xs font-medium">Answer</dt>
+            <dd className="text-foreground text-sm sm:col-span-2">
+              {confirmed.submission.answer}
+            </dd>
+          </div>
+          <div className="grid gap-1 py-3 sm:grid-cols-3">
+            <dt className="text-muted text-xs font-medium">
+              Server submission time
+            </dt>
+            <dd className="text-foreground text-sm sm:col-span-2">
+              {formatDateTime(confirmed.submission.submitted_at)}
+            </dd>
+          </div>
+          <div className="grid gap-1 py-3 sm:grid-cols-3">
+            <dt className="text-muted text-xs font-medium">
+              Client capture time (separate)
+            </dt>
+            <dd className="text-foreground text-sm sm:col-span-2">
+              {confirmed.submission.client_captured_at
+                ? formatDateTime(confirmed.submission.client_captured_at)
+                : "Not provided"}
+            </dd>
+          </div>
+          <div className="grid gap-1 py-3 sm:grid-cols-3">
+            <dt className="text-muted text-xs font-medium">Evidence</dt>
+            <dd className="text-foreground text-sm sm:col-span-2">
+              {confirmed.evidence
+                ? `Photo stored in private evidence storage (${confirmed.evidence.mime_type}, ${confirmed.evidence.file_size_bytes} bytes)`
+                : "Text-only submission"}
+              {confirmed.submission.location_shared
+                ? " · Location shared with requester"
+                : " · No location shared"}
+            </dd>
+          </div>
+        </dl>
+        {confirmed.evidence && (
+          <EvidencePreview evidence={confirmed.evidence} />
+        )}
+        <p className="text-muted text-xs">
+          A photo or location pin is an evidence signal, not proof of truth or
+          physical presence. Only you and the request&apos;s requester can read
+          this submission and its private evidence via RLS.
+        </p>
+        <Link
+          href={`/requests/${requestId}`}
+          className="bg-accent hover:bg-accent-strong inline-block rounded-md px-4 py-2 text-sm font-semibold text-white"
+        >
+          Back to request details
+        </Link>
+      </div>
+    );
+  }
 
   if (review) {
     return (
@@ -419,27 +547,80 @@ export function SubmissionForm({
           </div>
         </dl>
         <p className="text-muted text-xs">
-          Server submission time is assigned when the record is persisted in
-          Milestone 8, separately from client capture time. A photo or location
-          pin does not prove authenticity.
+          Server submission time is assigned by Supabase when the record is
+          saved, separately from client capture time. A photo or location pin
+          does not prove authenticity.
         </p>
-        <div className="border-border bg-surface rounded-xl border p-4">
-          <p className="text-foreground font-semibold">
-            Submission not yet enabled (Milestone 8)
-          </p>
-          <p className="text-muted mt-1 text-sm">
-            Wallet-authenticated evidence persistence arrives in Milestone 8.
-            Your draft is saved only in this browser (LOCAL BROWSER DRAFT) so it
-            survives a refresh; no evidence was uploaded to Supabase or Storage.
-          </p>
-          <button
-            type="button"
-            disabled
-            className="bg-accent mt-3 rounded-md px-4 py-2 text-sm font-semibold text-white opacity-60"
-          >
-            Submit evidence (not yet available)
-          </button>
-        </div>
+        {live ? (
+          <div className="border-border bg-surface rounded-xl border p-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <SourceBadge kind="live" />
+              <p className="text-foreground font-semibold">
+                Persist evidence to Supabase
+              </p>
+            </div>
+            <p className="text-muted mt-1 text-sm">
+              Submitting writes your answer and explanation to the
+              request&apos;s Supabase row set, and re-validates the photo bytes
+              server-side before storing it in the private evidence bucket. Only
+              you and the requester can read it.
+            </p>
+            {wallet.state.session.status !== "verified" ? (
+              <div className="mt-3 space-y-2">
+                <p className="text-muted text-xs">
+                  Verify your Stellar Testnet wallet to submit this evidence.
+                </p>
+                <WalletControls />
+              </div>
+            ) : (
+              <p className="text-muted mt-2 text-xs">
+                Submitting as{" "}
+                <span className="text-foreground font-mono break-all">
+                  {wallet.state.session.walletAddress}
+                </span>
+              </p>
+            )}
+            {submitError && (
+              <p
+                role="alert"
+                className="mt-3 rounded-md border border-red-700/40 bg-red-500/10 p-3 text-xs font-medium text-red-800 dark:text-red-300"
+              >
+                {submitError}
+              </p>
+            )}
+            <button
+              type="button"
+              disabled={
+                submitting || wallet.state.session.status !== "verified"
+              }
+              onClick={() => void handleLiveSubmit()}
+              className="bg-accent hover:bg-accent-strong mt-3 rounded-md px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {submitting
+                ? "Submitting evidence…"
+                : "Submit evidence to Supabase"}
+            </button>
+          </div>
+        ) : (
+          <div className="border-border bg-surface rounded-xl border p-4">
+            <p className="text-foreground font-semibold">
+              Submission not yet enabled for demo fixtures
+            </p>
+            <p className="text-muted mt-1 text-sm">
+              This is a DEMO DATA preview. Your draft is saved only in this
+              browser (LOCAL BROWSER DRAFT) so it survives a refresh; no
+              evidence was uploaded to Supabase or Storage. Use a live funded
+              request to submit real evidence.
+            </p>
+            <button
+              type="button"
+              disabled
+              className="bg-accent mt-3 rounded-md px-4 py-2 text-sm font-semibold text-white opacity-60"
+            >
+              Submit evidence (demo preview only)
+            </button>
+          </div>
+        )}
         <div className="flex flex-wrap gap-3">
           <button
             type="button"
@@ -535,7 +716,7 @@ export function SubmissionForm({
         <Field
           id="file"
           label="Photo (optional)"
-          hint={`JPEG, PNG, or WebP only, max ${(MAX_EVIDENCE_BYTES / 1024 / 1024).toFixed(0)} MB. Checked by MIME type, extension, size, and file signature here, with server-side re-validation when uploads are enabled. Images never go on-chain. Saved locally in IndexedDB until you discard the draft.`}
+          hint={`JPEG, PNG, or WebP only, max ${(MAX_EVIDENCE_BYTES / 1024 / 1024).toFixed(0)} MB. Checked by MIME type, extension, size, and file signature here, and re-validated on the server on submission. Images never go on-chain. Saved locally in IndexedDB until you discard the draft.`}
           error={errors.file}
         >
           <input
@@ -634,6 +815,29 @@ export function SubmissionForm({
           </Link>
         </div>
       </form>
+    </div>
+  );
+}
+
+function EvidencePreview({ evidence }: { evidence: EvidenceView }) {
+  return (
+    <div className="border-border bg-surface rounded-xl border p-4">
+      <p className="text-foreground text-xs font-semibold">
+        Private evidence preview (short-lived link)
+      </p>
+      <Image
+        src={evidence.signed_url}
+        alt="Submitted evidence photo"
+        width={480}
+        height={320}
+        unoptimized
+        className="border-border mt-3 max-h-72 w-auto rounded-lg border object-contain"
+      />
+      <p className="text-muted mt-2 text-[11px]">
+        This signed link expires shortly; the requester can refresh access from
+        the review page. The image is stored in a private Supabase bucket, never
+        on-chain.
+      </p>
     </div>
   );
 }

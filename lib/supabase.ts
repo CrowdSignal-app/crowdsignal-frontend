@@ -11,7 +11,7 @@ import { REQUEST_CATEGORIES } from "./validation";
 import { WalletError } from "./wallet/errors";
 
 export const PUBLIC_REQUEST_SELECT =
-  "id, chain_request_id, requester_wallet, title, question, category, place_name, location_description, reward_stroops, expires_at, metadata_hash, status, contract_id, funding_tx_hash, payout_tx_hash, refund_tx_hash, created_at, updated_at";
+  "id, chain_request_id, requester_wallet, title, question, category, place_name, location_description, reward_stroops, expires_at, metadata_hash, status, contract_id, funding_tx_hash, payout_tx_hash, refund_tx_hash, evidence_guidance, last_synced_at, created_at, updated_at";
 
 export const WALLET_SUBMISSION_SELECT =
   "id, request_id, contributor_wallet, answer, explanation, additional_note, location_shared, latitude, longitude, client_captured_at, submitted_at, status";
@@ -120,6 +120,8 @@ export function mapDbRequestRow(
     funding_tx_hash: nullableString(row.funding_tx_hash),
     payout_tx_hash: nullableString(row.payout_tx_hash),
     refund_tx_hash: nullableString(row.refund_tx_hash),
+    evidence_guidance: nullableString(row.evidence_guidance),
+    last_synced_at: isoDate(row.last_synced_at),
   };
 }
 

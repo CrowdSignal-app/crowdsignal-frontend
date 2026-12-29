@@ -48,8 +48,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
             <p>
               CrowdSignal · Stellar Testnet · Live Supabase rows, DEMO DATA
-              fixtures, and local browser drafts are labelled separately; no
-              on-chain escrow yet (Milestone 7).
+              fixtures, and local browser drafts are labelled separately;
+              Testnet escrow funding is live (unaudited test deployment).
             </p>
             <div className="flex gap-4">
               <a

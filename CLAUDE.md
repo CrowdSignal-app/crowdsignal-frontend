@@ -50,7 +50,10 @@ Copy `.env.example` to `.env.local` and fill in public values plus the three
 server-only wallet-auth values (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`,
 `SUPABASE_JWT_SECRET` — obtain local values via
 `cd ../crowdsignal-backend && supabase status -o env` without printing them).
-`NEXT_PUBLIC_ESCROW_CONTRACT_ID` stays blank until Milestone 7.
+`NEXT_PUBLIC_ESCROW_CONTRACT_ID` is set to the Milestone 7 Testnet contract
+(`CDP5TLT7KDQX74OM2KFPR2DLCP3QK2ASPK6O4P4GZISPGTAOM27YYFF5`). Server-only
+funding routes live in `app/api/escrow/funding/*` with server-only chain
+verification in `lib/funding/server/*` (all marked `import "server-only"`).
 Never commit `.env.local` or any secret.
 
 ## Structure
@@ -86,7 +89,26 @@ Never commit `.env.local` or any secret.
 ## Milestone status
 
 - Milestone 5 (frontend experience): **APPROVED**.
-- Milestone 6 (wallet integration): implemented, pending gate approval.
+- Milestone 6 (wallet integration): **APPROVED**.
+- Milestone 7 (on-chain request funding): implemented, pending gate approval.
+  - Deployed Testnet escrow contract
+    `CDP5TLT7KDQX74OM2KFPR2DLCP3QK2ASPK6O4P4GZISPGTAOM27YYFF5` and native XLM
+    SAC `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`.
+  - `lib/funding/` + `/api/escrow/funding/prepare` and `/sync` build canonical
+    request envelopes, sign via Freighter, broadcast to Soroban RPC, and mark
+    `requests` `OPEN` only after chain `Funded` state + envelope match.
+- Milestone 8 (live evidence submission & private review): implemented, pending gate approval.
+  - `lib/submissions/` + `POST /api/submissions`, `GET /api/requests/[id]/submissions`,
+    `GET /api/submissions/[id]/evidence` with wallet-JWT auth, server-side text
+    and image-byte validation, expiry/open/own-request/duplicate checks, and
+    rollback on partial failure.
+  - Wallet-JWT Supabase client inserts `submissions` and `evidence_files` under
+    RLS; service-role-only admin uploads bytes to the private `evidence` bucket
+    at `evidence/<submission_uuid>/<random_uuid>.<ext>` and mints 60s signed URLs
+    only for RLS-authorized wallets. Photos/GPS never go on-chain.
+  - `proxy.ts` protects live UUID `/submit` and `/review` routes; detail, submit,
+    and review pages branch between `DEMO DATA` and `LIVE SUPABASE`.
+  - M9 payout/refund and selection persistence remain disabled and labelled.
   - SDK: `@stellar/varial-sdk@7.0.0` (exact pin) — official SDF package formerly
     named `@stellar/freighter-api` (6.x is deprecated and logs a warning on import).
     Uses the same `FREIGHTER_EXTERNAL_MSG_*` `postMessage` protocol, so it works
@@ -108,10 +130,16 @@ Never commit `.env.local` or any secret.
     non-Testnet network (checked by `networkPassphrase`, not Freighter's `network`
     label — custom RPC names vary), and token expiry (`setTimeout` + `SYNC_WALLET`
     checks). Signature cancellation leaves wallet `connected` with `session: none`.
-  - `signTransaction` exists in `WalletAdapter` for M7 (verifies live Testnet
-    passphrase + active address first, returns signed XDR, never broadcasts) but
-    no funding/payout UI buttons are enabled in M6. Not in M6 scope: live DB writes
-    (M7/M8), private evidence storage (M8), escrow deploy/funding (M7), payout/refund (M9).
+  - `signTransaction` in `WalletAdapter` verifies live Testnet passphrase +
+    active address first and returns signed XDR (never broadcasts itself). M7
+    funding UI (`components/FundingControls.tsx` on `/requests/new` review and
+    `/dashboard` wallet rows) uses it with `lib/funding/client.ts` →
+    `/api/escrow/funding/prepare` + `/api/escrow/funding/sync` (server-only store
+    and chain verification in `lib/funding/server/*`; rows become `OPEN` with
+    `funding_tx_hash` only after chain `Funded` state and a verified confirmed
+    `create_request` envelope match). Submission persistence & private evidence
+    storage are handled in M8 (`lib/submissions/`); payout/refund (M9) is not
+    yet in scope.
 
 ## Conventions / gotchas
 

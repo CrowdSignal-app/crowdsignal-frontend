@@ -8,7 +8,12 @@ import {
   writeStorageAndNotify,
 } from "@/hooks/use-storage-value";
 import { Field, INPUT_CLASS } from "@/components/Field";
+import { FundingControls } from "@/components/FundingControls";
 import { SourceBadge } from "@/components/SourceBadge";
+import {
+  draftInputFromValidatedForm,
+  type FundingSyncResult,
+} from "@/lib/funding/shared";
 import { formatDateTime, formatXlm } from "@/lib/format";
 import {
   CREATE_DRAFT_KEY,
@@ -56,6 +61,20 @@ export function CreateRequestForm() {
   const [review, setReview] = useState<ValidatedCreateRequest | null>(null);
   const [locationStatus, setLocationStatus] = useState("");
   const [storageNotice, setStorageNotice] = useState("");
+  const [confirmedRequestId, setConfirmedRequestId] = useState<string | null>(
+    null,
+  );
+  const draftInput = useMemo(
+    () => (review ? draftInputFromValidatedForm(review) : null),
+    [review],
+  );
+
+  function handleFundingFinished(result: FundingSyncResult) {
+    if (result.outcome === "confirmed") {
+      removeStorageAndNotify(CREATE_DRAFT_KEY, "local");
+      setConfirmedRequestId(result.request.id);
+    }
+  }
 
   const hasDraft = hasCreateDraftContent(values);
 
@@ -177,14 +196,17 @@ export function CreateRequestForm() {
       <div className="mx-auto max-w-3xl space-y-6">
         <div>
           <h1 className="text-foreground text-2xl font-bold">
-            Review your request
+            {confirmedRequestId
+              ? "Request funded on Stellar Testnet"
+              : "Review your request"}
           </h1>
           <p className="text-muted mt-1 text-sm">
-            Check all fields before a wallet signature. Nothing has been sent to
-            Supabase or Stellar.
+            {confirmedRequestId
+              ? "Escrow funding was verified on-chain and your local browser draft has been cleared."
+              : "Check all fields before funding. Creating & funding writes a row for your verified wallet to Supabase, asks Freighter to sign create_request on Stellar Testnet, and marks the request OPEN only after on-chain confirmation."}
           </p>
         </div>
-        {draftBanner}
+        {!confirmedRequestId && draftBanner}
         <dl className="divide-border border-border bg-surface divide-y rounded-xl border px-5">
           {[
             ["Title", review.title],
@@ -215,25 +237,14 @@ export function CreateRequestForm() {
             </div>
           ))}
         </dl>
-        <div className="border-border bg-surface text-muted rounded-xl border p-4 text-sm">
-          <p className="text-foreground font-semibold">
-            Next step (not yet enabled)
-          </p>
-          <p className="mt-1">
-            Wallet connection and challenge verification are live in the site
-            header (Milestone 6). Persisting request records and funding Soroban
-            escrow on-chain arrive in Milestone 7. A draft of these form fields
-            is stored only in this browser (LOCAL BROWSER DRAFT); no row was
-            written to Supabase and no transaction was created on-chain.
-          </p>
-          <button
-            type="button"
-            disabled
-            className="bg-accent mt-3 rounded-md px-4 py-2 text-sm font-semibold text-white opacity-60"
-          >
-            Fund escrow on-chain (arrives in Milestone 7)
-          </button>
-        </div>
+        {draftInput && (
+          <FundingControls
+            key={JSON.stringify(draftInput)}
+            mode="draft"
+            draft={draftInput}
+            onFinished={handleFundingFinished}
+          />
+        )}
         <div className="flex flex-wrap gap-3">
           <button
             type="button"
@@ -242,13 +253,15 @@ export function CreateRequestForm() {
           >
             ← Back to edit
           </button>
-          <button
-            type="button"
-            onClick={discardDraft}
-            className="border-border text-muted hover:text-foreground rounded-md border px-4 py-2 text-sm font-medium"
-          >
-            Discard local draft
-          </button>
+          {!confirmedRequestId && (
+            <button
+              type="button"
+              onClick={discardDraft}
+              className="border-border text-muted hover:text-foreground rounded-md border px-4 py-2 text-sm font-medium"
+            >
+              Discard local draft
+            </button>
+          )}
         </div>
       </div>
     );
