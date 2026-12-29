@@ -12,7 +12,8 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 import { TESTNET_NETWORK_PASSPHRASE } from "../../wallet/constants";
-import type { EscrowChainGateway, TxLookupInfo } from "../chain-gateway";
+import type { SettlementChainGateway } from "../../settlement/chain-gateway";
+import type { TxLookupInfo } from "../chain-gateway";
 import { FundingError, NATIVE_XLM_SAC_TESTNET, hexToBytes } from "../shared";
 import { parseEscrowRequestNative } from "../tx";
 
@@ -65,7 +66,7 @@ interface HorizonTxResponse {
 export function createSorobanEscrowGateway(options?: {
   rpcUrl?: string;
   horizonUrl?: string;
-}): EscrowChainGateway {
+}): SettlementChainGateway {
   const rpcUrl =
     (options?.rpcUrl ??
       process.env.NEXT_PUBLIC_SOROBAN_RPC_URL?.trim() ??
@@ -377,78 +378,37 @@ export function createSorobanEscrowGateway(options?: {
     },
 
     async findCreateRequestTxHashByEvent(params) {
-      const topic0 = xdr.ScVal.scvSymbol("request_created").toXDR("base64");
-      const topic1 = xdr.ScVal.scvBytes(
-        Buffer.from(hexToBytes(params.chainRequestId)),
-      ).toXDR("base64");
-      const startLedger = Math.max(1, params.referenceLedger - 100_000);
-      const filters = [
-        {
-          type: "contract",
-          contractIds: [params.contractId],
-          topics: [[topic0, topic1]],
-        },
-      ];
-      let cursor: string | null = null;
-
-      try {
-        for (let page = 0; page < 25; page++) {
-          const requestParams: Record<string, unknown> = { filters };
-          if (cursor) {
-            requestParams.pagination = { limit: 20, cursor };
-          } else {
-            requestParams.startLedger = startLedger;
-            requestParams.endLedger = params.referenceLedger;
-            requestParams.pagination = { limit: 20 };
-          }
-
-          const response = await fetch(rpcUrl, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            cache: "no-store",
-            signal: AbortSignal.timeout(12_000),
-            body: JSON.stringify({
-              jsonrpc: "2.0",
-              id: `cs-events-${page}`,
-              method: "getEvents",
-              params: requestParams,
-            }),
-          });
-          if (!response.ok) return null;
-
-          const json = (await response.json()) as {
-            error?: unknown;
-            result?: {
-              cursor?: unknown;
-              events?: Array<{ txHash?: unknown }>;
-            };
-          };
-          if (json.error || !json.result) return null;
-
-          const hashes = (json.result.events ?? [])
-            .map((entry) => entry?.txHash)
-            .filter(
-              (hash): hash is string =>
-                typeof hash === "string" && /^[0-9a-f]{64}$/i.test(hash),
-            );
-          if (hashes.length > 0) {
-            return hashes[hashes.length - 1].toLowerCase();
-          }
-
-          const nextCursor =
-            typeof json.result.cursor === "string" &&
-            json.result.cursor.length > 0
-              ? json.result.cursor
-              : null;
-          if (!nextCursor || nextCursor === cursor) return null;
-          cursor = nextCursor;
-        }
-        return null;
-      } catch {
-        return null;
-      }
+      return findEventTxHashByRequestId(
+        rpcUrl,
+        params.contractId,
+        params.chainRequestId,
+        "request_created",
+        params.referenceLedger,
+      );
     },
 
+    async buildPreparedReleaseRewardXdr(params) {
+      return buildPreparedSettlementXdr(server, params, "release_reward", [
+        nativeToScVal(hexToBytes(params.chainRequestId), { type: "bytes" }),
+        new Address(params.contributor).toScVal(),
+      ]);
+    },
+
+    async buildPreparedRefundExpiredXdr(params) {
+      return buildPreparedSettlementXdr(server, params, "refund_expired", [
+        nativeToScVal(hexToBytes(params.chainRequestId), { type: "bytes" }),
+      ]);
+    },
+
+    async findSettlementTxHashByEvent(params) {
+      return findEventTxHashByRequestId(
+        rpcUrl,
+        params.contractId,
+        params.chainRequestId,
+        params.eventName,
+        params.referenceLedger,
+      );
+    },
     async getLatestLedgerCloseTimeUnixSeconds() {
       try {
         const response = await fetch(
@@ -471,5 +431,140 @@ export function createSorobanEscrowGateway(options?: {
         return null;
       }
     },
+  };
+}
+
+async function findEventTxHashByRequestId(
+  rpcUrl: string,
+  contractId: string,
+  chainRequestId: string,
+  eventName: "request_created" | "reward_released" | "expired_refunded",
+  referenceLedger: number,
+): Promise<string | null> {
+  const topic0 = xdr.ScVal.scvSymbol(eventName).toXDR("base64");
+  const topic1 = xdr.ScVal.scvBytes(
+    Buffer.from(hexToBytes(chainRequestId)),
+  ).toXDR("base64");
+  const startLedger = Math.max(1, referenceLedger - 100_000);
+  const filters = [
+    {
+      type: "contract",
+      contractIds: [contractId],
+      topics: [[topic0, topic1]],
+    },
+  ];
+  let cursor: string | null = null;
+
+  try {
+    for (let page = 0; page < 25; page++) {
+      const requestParams: Record<string, unknown> = { filters };
+      if (cursor) {
+        requestParams.pagination = { limit: 20, cursor };
+      } else {
+        requestParams.startLedger = startLedger;
+        requestParams.endLedger = referenceLedger;
+        requestParams.pagination = { limit: 20 };
+      }
+
+      const response = await fetch(rpcUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        signal: AbortSignal.timeout(12_000),
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: `cs-events-${page}`,
+          method: "getEvents",
+          params: requestParams,
+        }),
+      });
+      if (!response.ok) return null;
+
+      const json = (await response.json()) as {
+        error?: unknown;
+        result?: {
+          cursor?: unknown;
+          events?: Array<{ txHash?: unknown }>;
+        };
+      };
+      if (json.error || !json.result) return null;
+
+      const hashes = (json.result.events ?? [])
+        .map((entry) => entry?.txHash)
+        .filter(
+          (hash): hash is string =>
+            typeof hash === "string" && /^[0-9a-f]{64}$/i.test(hash),
+        );
+      if (hashes.length > 0) {
+        return hashes[hashes.length - 1].toLowerCase();
+      }
+
+      const nextCursor =
+        typeof json.result.cursor === "string" &&
+        json.result.cursor.length > 0
+          ? json.result.cursor
+          : null;
+      if (!nextCursor || nextCursor === cursor) return null;
+      cursor = nextCursor;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+async function buildPreparedSettlementXdr(
+  server: rpc.Server,
+  params: {
+    requester: string;
+    contractId: string;
+  },
+  functionName: "release_reward" | "refund_expired",
+  args: xdr.ScVal[],
+): Promise<{
+  unsignedXdr: string;
+  feeStroops: string | null;
+  authEntryCount: number;
+}> {
+  let account: Account;
+  try {
+    account = await server.getAccount(params.requester);
+  } catch {
+    throw new FundingError(
+      400,
+      "wallet_account_unfunded",
+      "Requester account was not found on Stellar Testnet. Fund the wallet with Friendbot and try again.",
+    );
+  }
+
+  const contract = new Contract(params.contractId);
+  const tx = new TransactionBuilder(account, {
+    fee: BASE_FEE,
+    networkPassphrase: TESTNET_NETWORK_PASSPHRASE,
+  })
+    .addOperation(contract.call(functionName, ...args))
+    .setTimeout(180)
+    .build();
+
+  let prepared: Awaited<ReturnType<typeof server.prepareTransaction>>;
+  try {
+    prepared = await server.prepareTransaction(tx);
+  } catch (err) {
+    const detail =
+      err instanceof Error ? err.message.slice(0, 260) : "simulation failed";
+    throw new FundingError(
+      502,
+      "prepare_failed",
+      `Soroban could not prepare ${functionName} (simulation/footprint step failed): ${detail}`,
+    );
+  }
+
+  const firstOp = prepared.operations[0] as
+    { auth?: unknown[] } | undefined;
+  const feeValue = (prepared as unknown as { fee?: string | bigint }).fee;
+  return {
+    unsignedXdr: prepared.toXDR(),
+    feeStroops: feeValue !== undefined ? String(feeValue) : null,
+    authEntryCount: Array.isArray(firstOp?.auth) ? firstOp.auth.length : 0,
   };
 }

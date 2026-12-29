@@ -11,6 +11,9 @@ export interface StoredRequestRow extends MetadataSourceFields {
   status: RequestStatus;
   contract_id: string | null;
   funding_tx_hash: string | null;
+  payout_tx_hash: string | null;
+  refund_tx_hash: string | null;
+  selected_submission_id: string | null;
   last_synced_at: string | null;
   created_at: string;
   updated_at: string;
@@ -40,9 +43,16 @@ export type NewStoredRequestValues = {
 export type StoredRequestPatch = Partial<
   Pick<
     StoredRequestRow,
-    "status" | "contract_id" | "funding_tx_hash" | "last_synced_at"
+    | "status"
+    | "contract_id"
+    | "funding_tx_hash"
+    | "payout_tx_hash"
+    | "refund_tx_hash"
+    | "last_synced_at"
   >
->;
+> & {
+  selected_submission_id?: string | null;
+};
 
 export type ChainTransactionStatus =
   "SUBMITTED" | "CONFIRMED" | "FAILED" | "UNKNOWN";
@@ -62,6 +72,7 @@ export interface UpsertFundTransactionInput {
   request_id: string;
   tx_hash: string;
   status: ChainTransactionStatus;
+  operation?: "FUND" | "PAYOUT" | "REFUND";
   ledger?: number | null;
   error_message?: string | null;
 }

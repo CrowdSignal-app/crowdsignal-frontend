@@ -419,6 +419,9 @@ export interface StoredRequestSnapshotInput extends MetadataSourceFields {
   status: string;
   contract_id: string | null;
   funding_tx_hash: string | null;
+  payout_tx_hash?: string | null;
+  refund_tx_hash?: string | null;
+  selected_submission_id?: string | null;
   last_synced_at: string | null;
   created_at: string;
   updated_at: string;
@@ -435,6 +438,9 @@ export interface FundingRowSnapshot {
   status: RequestStatus;
   contract_id: string | null;
   funding_tx_hash: string | null;
+  payout_tx_hash: string | null;
+  refund_tx_hash: string | null;
+  selected_submission_id: string | null;
   last_synced_at: string | null;
   created_at: string;
   updated_at: string;
@@ -457,6 +463,9 @@ export function toFundingRowSnapshot(
     status,
     contract_id: row.contract_id,
     funding_tx_hash: row.funding_tx_hash,
+    payout_tx_hash: row.payout_tx_hash ?? null,
+    refund_tx_hash: row.refund_tx_hash ?? null,
+    selected_submission_id: row.selected_submission_id ?? null,
     last_synced_at: row.last_synced_at,
     created_at: row.created_at,
     updated_at: row.updated_at,

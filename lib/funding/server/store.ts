@@ -24,6 +24,9 @@ type EscrowRequestDbRow = Omit<MetadataSourceFields, "reward_stroops"> & {
   status: string;
   contract_id: string | null;
   funding_tx_hash: string | null;
+  payout_tx_hash: string | null;
+  refund_tx_hash: string | null;
+  selected_submission_id: string | null;
   last_synced_at: string | null;
   created_at: string;
   updated_at: string;
@@ -47,6 +50,9 @@ type EscrowRequestDbInsert = {
   status?: string;
   contract_id?: string | null;
   funding_tx_hash?: string | null;
+  payout_tx_hash?: string | null;
+  refund_tx_hash?: string | null;
+  selected_submission_id?: string | null;
   last_synced_at?: string | null;
 };
 
@@ -100,7 +106,7 @@ type FundingDatabase = {
 };
 
 const REQUEST_SELECT =
-  "id, chain_request_id, requester_wallet, title, question, category, place_name, location_description, latitude, longitude, radius_meters, evidence_guidance, reward_stroops, expires_at, metadata_hash, status, contract_id, funding_tx_hash, last_synced_at, created_at, updated_at";
+  "id, chain_request_id, requester_wallet, title, question, category, place_name, location_description, latitude, longitude, radius_meters, evidence_guidance, reward_stroops, expires_at, metadata_hash, status, contract_id, funding_tx_hash, payout_tx_hash, refund_tx_hash, selected_submission_id, last_synced_at, created_at, updated_at";
 
 const CHAIN_TX_SELECT =
   "id, request_id, operation, tx_hash, status, ledger, error_message, created_at";
@@ -125,6 +131,9 @@ function toStoredRequestRow(row: EscrowRequestDbRow): StoredRequestRow {
     status: row.status as RequestStatus,
     contract_id: row.contract_id,
     funding_tx_hash: row.funding_tx_hash,
+    payout_tx_hash: row.payout_tx_hash,
+    refund_tx_hash: row.refund_tx_hash,
+    selected_submission_id: row.selected_submission_id,
     last_synced_at: row.last_synced_at,
     created_at: row.created_at,
     updated_at: row.updated_at,
@@ -243,6 +252,12 @@ export function createSupabaseEscrowFundingStore(
         updatePayload.contract_id = patch.contract_id;
       if (patch.funding_tx_hash !== undefined)
         updatePayload.funding_tx_hash = patch.funding_tx_hash;
+      if (patch.payout_tx_hash !== undefined)
+        updatePayload.payout_tx_hash = patch.payout_tx_hash;
+      if (patch.refund_tx_hash !== undefined)
+        updatePayload.refund_tx_hash = patch.refund_tx_hash;
+      if (patch.selected_submission_id !== undefined)
+        updatePayload.selected_submission_id = patch.selected_submission_id;
       if (patch.last_synced_at !== undefined)
         updatePayload.last_synced_at = patch.last_synced_at;
 
@@ -284,7 +299,7 @@ export function createSupabaseEscrowFundingStore(
       if (existing) {
         if (
           existing.request_id !== values.request_id ||
-          existing.operation !== "FUND"
+          existing.operation !== (values.operation ?? "FUND")
         ) {
           throw new FundingError(
             409,
@@ -329,7 +344,7 @@ export function createSupabaseEscrowFundingStore(
 
       const insertPayload: ChainTransactionDbInsert = {
         request_id: values.request_id,
-        operation: "FUND",
+        operation: values.operation ?? "FUND",
         tx_hash: txHash,
         status: values.status,
         ledger: values.ledger ?? null,
